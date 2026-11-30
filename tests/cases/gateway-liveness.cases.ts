@@ -3,7 +3,8 @@ import { defineCases } from "./schema";
 // 中継(ゲートウェイ)の生存のテストケース台帳。期待値は、決めた設計(外部設計書 14-17 #19、14-12 の未決の
 // 解決。2026-11-30)から書いた: 機器の同期(IF03)を心拍に使い、最後の同期から 3 分より長く来なければ、先生の
 // 位置(S05)を「確認できません」にする。S25 の「機器」に、中継の状態を出す。実装を見て期待値を決めない。
-// 外部設計書の本文への反映がまだなので、すべて「条件付き」にしてある(反映したら、「確定」に直す)。
+// 外部設計書への反映(2026-11-30: 07 R7-6、06-1 S05、06-3 S25、09 IF03、10 MW002、11 E24、14-10 #9、14-17 #19)の
+// あと、規則が書いてあるので、すべて「確定」にした(10 件)。
 // 基準の「いま」は 2026-11-10(火)10:00 JST。
 const REFS = ["外部設計書 14-17 #19(中継の生存)", "09 IF03(機器の同期)"];
 
@@ -19,7 +20,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
     input: "機器が 0 台の同期を送る。1 分後に、もう一度送る",
     expected:
       "200。最後の同期の時刻は、サーバーの時刻(1 回目は 10:00、2 回目は 10:01)。行は 1 つのまま",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -33,7 +34,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
     input:
       "「いま」が 10:05 のときに同期を受ける。そのあと、「いま」が 10:02 の同期を受ける",
     expected: "どちらも 200。最後の同期の時刻は、10:05 のまま",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -48,7 +49,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
     input:
       "違う鍵、ID なし、違う ID、壊れた JSON、形の違う本文、ヘッダーと違う gatewayId で送る。受け口を無効にして、正しい要求を送る",
     expected: "401、401、401、400、400、400、403。中継の状態の行は 0 件のまま",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -62,7 +63,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
       "田村(タグ 12)が、教室「展示室」に検知されている。中継の状態の行は 0 件",
     input: "先生一覧(S05)を、「いま」と、24 時間後の「いま」で読む",
     expected: "どちらも、田村は「展示室」(確認できません、には、ならない)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -78,7 +79,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
       "先生一覧(S05)を、10:01、10:03:00.000、10:03:00.001、11:00 の「いま」で読む",
     expected:
       "10:01 と 10:03:00.000 は「展示室」。10:03:00.001 と 11:00 は「確認できません」(検知エリア外、とは言わない)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -92,7 +93,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
     input: "10:10 の先生一覧を読む。10:10 に同期を受けて、もう一度読む",
     expected:
       "1 回目は「確認できません」、2 回目は「展示室」。位置の行は、状態も教室も、最初のまま(表示のときに計算しただけ)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -104,7 +105,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
     precondition: "田村のタグを外した。10:00 に同期を受けた",
     input: "10:10 の先生一覧を読む",
     expected: "田村は「位置情報なし」(確認できません、には、ならない)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -117,7 +118,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
     input: "機器が 0 台の同期を送る",
     expected:
       "ログは 1 行で、gateway.device-sync を含み、鍵・Bearer を含まない",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -131,7 +132,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
     input: "中継の状態を、10:00、10:03:00.000、10:03:00.001 の「いま」で読む",
     expected:
       "行がないときは、最後の同期の時刻は null で、止まっていない。同期のあとは、時刻は 10:00。10:03:00.000 は止まっていない、10:03:00.001 は止まっている",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -145,7 +146,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
     input: "S25 の機器の読み込みを、10:00、10:01、10:04 の「いま」で行う",
     expected:
       "同期の前は、時刻なし・止まっていない。10:01 は「11/10 10:00」で止まっていない。10:04 は「11/10 10:00」で止まっている",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
 ]);

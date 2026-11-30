@@ -206,7 +206,11 @@ describe("クラスの追加と一緒に紐づける", () => {
   it("教科以外 (教室) には、紐づけを使わない", async () => {
     await saveMaster(
       "rooms",
-      { name: "305", kind: "FREE", subjectLinks: [{ subjectId: SUBJECT_A }] },
+      {
+        name: "305",
+        roomKind: "FREE",
+        subjectLinks: [{ subjectId: SUBJECT_A }],
+      },
       NOW,
     ).catch(() => undefined);
     expect(db.subject.count).not.toHaveBeenCalled();

@@ -274,7 +274,7 @@ describe("教科の追加と一緒に紐づける", () => {
     db.room.findFirst.mockResolvedValue(null);
     await saveMaster(
       "rooms",
-      { name: "305", kind: "FREE", classIds: [CLASS_A] },
+      { name: "305", roomKind: "FREE", classIds: [CLASS_A] },
       NOW,
     ).catch(() => undefined);
     expect(db.schoolClass.count).not.toHaveBeenCalled();

@@ -4,7 +4,8 @@ import { defineCases } from "./schema";
 // 期待値は、外部設計書(規則 R5-1〜R5-4、メッセージ ME501〜ME506・ME515・ME517・ME518・ME706・ME902・
 // MI501・MI502・MW501・MW502、画面 S21)とテスト設計書 4-6・11-5 から書いた。実装を見て期待値を決めない。
 // 食い違ったら、NG として扱う(仕様が先)。基準の「いま」は 2026-11-10(火)10:00 JST。
-// 教室のケースは、画面(master-editor.tsx)が送る形のまま(マスタの種類 kind を、教室の分類 kind が上書きする)。
+// 教室のケースは、画面(master-editor.tsx)が送る形のまま。教室の分類の欄は roomKind で、マスタの種類 kind と
+// 別の名前(2026-11-30 に直した。それまでは、同じ kind で、教室を保存できなかった。Issue #34)。
 const SEED =
   "マスタ: クラス「システム専攻1年」(ホームルーム 101)、教室「展示室」(空き)「101」(ホームルーム)、講師「田村」、教科「プログラミング」";
 
@@ -22,7 +23,36 @@ export const MASTER_CASES = defineCases([
       "どちらも 200 と MI501。追加では、教室が DB に入る(棟・分類・備考が、入力のとおり)。編集では、名前・分類が変わり、備考は空になる。名前を変えたので、警告(MW501)の印が付く",
     specStatus: "確定",
     review: null,
-    issues: [34],
+  },
+  {
+    id: "T-MST-001e",
+    title:
+      "教室の分類は、ホームルームも空き教室も、入力のとおり保存される(マスタの種類と取り違えない)",
+    refs: ["R5-1", "MI501", "S21", "Issue #34"],
+    priority: "高",
+    kind: "結合",
+    precondition: SEED,
+    input:
+      "画面と同じ本文で、教室「401」(分類: ホームルーム)と「402」(分類: 空き教室)を、1 つずつ追加する",
+    expected:
+      "どちらも 200 と MI501。DB の分類が、「401」はホームルーム、「402」は空き。教室は、はじめの 2 部屋と合わせて 4 部屋になる",
+    specStatus: "確定",
+    review: null,
+  },
+  {
+    id: "T-MST-001f",
+    title:
+      "教室の分類が、ない・形が違うときは、必須のエラー(ME501)で断る。教室は入らない",
+    refs: ["R5-1", "ME501", "S21", "Issue #34"],
+    priority: "中",
+    kind: "結合",
+    precondition: SEED,
+    input:
+      "教室「403」を、分類を送らない・空・「OTHER」・「free」(小文字)の 4 通りで追加する",
+    expected:
+      "どれも 400。エラーは、項目 roomKind の ME501 の 1 つだけ。「403」は DB に入らず、部屋は、はじめの 2 部屋のまま",
+    specStatus: "確定",
+    review: null,
   },
   {
     id: "T-MST-001b",
@@ -133,7 +163,6 @@ export const MASTER_CASES = defineCases([
       "ちょうどは 200。1 文字ずつ多いものは 400 で、ME504(教室 20、棟 20、備考 50。項目は name、building、note の順)。DB に入らない",
     specStatus: "確定",
     review: null,
-    issues: [34],
   },
   {
     id: "T-MST-004",
@@ -170,7 +199,6 @@ export const MASTER_CASES = defineCases([
     expected: "どちらも 400 と ME518(項目は name)。教室は seed の 2 部屋のまま",
     specStatus: "確定",
     review: null,
-    issues: [34],
   },
   {
     id: "T-MST-007",
@@ -226,7 +254,6 @@ export const MASTER_CASES = defineCases([
       "200。授業の教室名は、昨日は「展示室」のまま、今日と来週は「展示室2」。警告(MW501)の印が付く",
     specStatus: "確定",
     review: null,
-    issues: [34],
   },
   {
     id: "T-MST-009b",

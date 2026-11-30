@@ -95,9 +95,14 @@ describe("テストケース台帳と結合テストの照合", () => {
     expect(wrong).toEqual([]);
   });
 
-  it("既知の不具合の印の Issue 番号は、台帳の同じケースの issues にある", () => {
+  it("既知の不具合の印を、見本の文字列から拾えている(拾い方の確認。実際のテストに印があるかとは、別)", () => {
+    const sample = `it.fails("T-MST-001a [既知 #34] 見本", async () => {});\n  it("T-MST-001b 印なし", () => {});`;
+    const found = [...sample.matchAll(MARKED)].map((m) => [m[1], m[2], m[3]]);
+    expect(found).toEqual([["it.fails", "T-MST-001a", "34"]]);
+  });
+
+  it("既知の不具合の印の Issue 番号は、台帳の同じケースの issues にある(印がなければ、0 件でよい)", () => {
     const marked = markedTests();
-    expect(marked.length).toBeGreaterThan(0); // 拾い方の確認(いまは、教室の 4 件がある)
     const missing = marked
       .filter(
         (m) =>

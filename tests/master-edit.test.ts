@@ -54,7 +54,7 @@ const fields = (
 ) => (result.ok ? [] : result.errors.map((e) => e.field));
 
 describe("教室の規則", () => {
-  const room = { name: "304", kind: "FREE", building: "", note: "" };
+  const room = { name: "304", roomKind: "FREE", building: "", note: "" };
   it("空欄は null にして、前後の空白(半角・全角)を取り、全角数字を半角にする", () => {
     expect(parseRoom({ ...room, name: "　３０４ " })).toEqual({
       ok: true,
@@ -88,8 +88,12 @@ describe("教室の規則", () => {
       ]);
     }
     expect(parseRoom({ ...room, name: "ー1" }).ok).toBe(true); // 「ー」だけが不可
-    expect(fields(parseRoom({ ...room, kind: "OTHER" }))).toEqual(["kind"]);
-    expect(fields(parseRoom({ ...room, kind: undefined }))).toEqual(["kind"]);
+    expect(fields(parseRoom({ ...room, roomKind: "OTHER" }))).toEqual([
+      "roomKind",
+    ]);
+    expect(fields(parseRoom({ ...room, roomKind: undefined }))).toEqual([
+      "roomKind",
+    ]);
     expect(fields(parseRoom(null))).toContain("name");
   });
 });
@@ -195,7 +199,7 @@ describe("saveMaster", () => {
   it("追加できる(教室)。保存の後、MW502 のための数も返す", async () => {
     const result = await saveMaster(
       "rooms",
-      { name: "３０５", kind: "FREE" },
+      { name: "３０５", roomKind: "FREE" },
       NOW,
     );
     expect(result).toMatchObject({
@@ -211,7 +215,7 @@ describe("saveMaster", () => {
   it("同じ名前は、無効なものを含めて断る(ME502)。自分自身は除く", async () => {
     db.room.findFirst.mockResolvedValue({ id: "x" });
     expect(
-      await saveMaster("rooms", { name: "304", kind: "FREE" }, NOW),
+      await saveMaster("rooms", { name: "304", roomKind: "FREE" }, NOW),
     ).toEqual({
       kind: "invalid",
       errors: [{ field: "name", message: MESSAGES.ME502 }],
@@ -222,7 +226,7 @@ describe("saveMaster", () => {
     db.room.findFirst.mockClear();
     await saveMaster(
       "rooms",
-      { id: ID, version: VERSION, name: "304", kind: "FREE" },
+      { id: ID, version: VERSION, name: "304", roomKind: "FREE" },
       NOW,
     );
     expect(db.room.findFirst.mock.calls[0][0].where).toEqual({
@@ -284,7 +288,7 @@ describe("saveMaster", () => {
     expect(
       await saveMaster(
         "rooms",
-        { id: ID, version: VERSION, name: "304", kind: "FREE" },
+        { id: ID, version: VERSION, name: "304", roomKind: "FREE" },
         NOW,
       ),
     ).toEqual({ kind: "conflict" });
@@ -297,7 +301,7 @@ describe("saveMaster", () => {
     expect(
       await saveMaster(
         "rooms",
-        { id: ID, version: VERSION, name: "304", kind: "FREE" },
+        { id: ID, version: VERSION, name: "304", roomKind: "FREE" },
         NOW,
       ),
     ).toEqual({ kind: "not_found" });
@@ -307,7 +311,7 @@ describe("saveMaster", () => {
       expect(
         await saveMaster(
           "rooms",
-          { id: ID, version, name: "304", kind: "FREE" },
+          { id: ID, version, name: "304", roomKind: "FREE" },
           NOW,
         ),
       ).toEqual({ kind: "conflict" });
@@ -318,7 +322,7 @@ describe("saveMaster", () => {
   it("教室の名前を変えると、今日以降の授業の表示名も変える。過去は変えない(R5-3、MW501)", async () => {
     const result = await saveMaster(
       "rooms",
-      { id: ID, version: VERSION, name: "３０４A", kind: "FREE" },
+      { id: ID, version: VERSION, name: "３０４A", roomKind: "FREE" },
       NOW,
     );
     expect(result).toMatchObject({ kind: "saved", renamed: true });
@@ -389,7 +393,7 @@ describe("saveMaster", () => {
       [undefined, ID],
     ] as const) {
       expect(
-        await saveMaster(kind, { id, name: "x", kind: "FREE" }, NOW),
+        await saveMaster(kind, { id, name: "x", roomKind: "FREE" }, NOW),
       ).toEqual({
         kind: "not_found",
       });
