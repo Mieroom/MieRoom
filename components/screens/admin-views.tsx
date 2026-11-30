@@ -779,9 +779,6 @@ export function ExportView({
           <Icon name="download" size={16} />
           8つのCSVを書き出す
         </Button>
-        <span className="text-[11px] text-muted">
-          書き出したら、全担任に配ってください。
-        </span>
       </form>
     </>
   );
@@ -981,9 +978,7 @@ export function DeleteView({
         }))}
       />
       {rows.length === 0 ? (
-        <EmptyState title="無効にしたものは、ありません">
-          削除するには、先に「マスタ」で無効にしてください。
-        </EmptyState>
+        <EmptyState title="無効にしたものは、ありません" />
       ) : (
         <TableWrap>
           <thead>
@@ -1066,9 +1061,7 @@ export function MonitorsView({
       />
       <MonitorAddForm />
       {monitors.length === 0 ? (
-        <EmptyState title="モニターURLはありません">
-          名前を入れて追加すると、URL が出ます。
-        </EmptyState>
+        <EmptyState title="モニターURLはありません" />
       ) : (
         <TableWrap>
           <thead>

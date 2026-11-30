@@ -301,10 +301,7 @@ export function HomeView({
         <Card className="flex flex-col p-6 lg:col-start-2 lg:row-start-1">
           <CardLabel icon="pin">先生の位置</CardLabel>
           <h2 className="mt-2 text-[17px] font-bold">先生は、どこにいる?</h2>
-          <p className="mb-4 mt-1.5 text-xs text-muted">
-            質問・相談の前に、居場所を確認できます。
-          </p>
-          <Form action="/teachers">
+          <Form action="/teachers" className="mt-4">
             <SearchField
               name="q"
               aria-label="探したい先生の名前"

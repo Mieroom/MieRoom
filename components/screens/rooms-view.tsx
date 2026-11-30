@@ -295,9 +295,7 @@ export function RoomsView({
               絞り込みを解除
             </LinkButton>
           }
-        >
-          分類やフロアの条件を変えてください。
-        </EmptyState>
+        />
       ) : layout === "cards" ? (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
           {rooms.map((room) => (
