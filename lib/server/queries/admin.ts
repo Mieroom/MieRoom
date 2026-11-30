@@ -21,7 +21,7 @@ import {
   textToDateColumn,
 } from "@/lib/domain/school-date";
 import { getDb } from "../db";
-import { overlapping } from "./common";
+import { loadGatewayState, overlapping } from "./common";
 
 // What the 時間割管理者 screens read. Callers check the admin role first.
 
@@ -342,7 +342,7 @@ export async function loadAccess() {
  */
 export async function loadDevices(now: Date) {
   const db = getDb();
-  const [registered, unregistered, receivers] = await Promise.all([
+  const [registered, unregistered, receivers, gateway] = await Promise.all([
     db.device.findMany({
       where: { receiverId: { not: null } },
       select: {
@@ -371,8 +371,17 @@ export async function loadDevices(now: Date) {
       select: { receiverId: true, roomId: true },
       orderBy: { receiverId: "asc" },
     }),
+    loadGatewayState(now),
   ]);
   return {
+    // 中継の状態 (14-17 #19): 最後の同期の時刻 (行がなければ null) と、止まっているか
+    gateway: {
+      lastSync:
+        gateway.lastSyncAt === null
+          ? null
+          : schoolDateTimeText(gateway.lastSyncAt),
+      stale: gateway.stale,
+    },
     registered: registered.flatMap((row) =>
       row.receiver === null
         ? []

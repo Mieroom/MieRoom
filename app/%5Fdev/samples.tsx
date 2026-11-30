@@ -530,6 +530,8 @@ export function sampleFor(
     }
     case "s05": {
       const query = (one(params.q) ?? "").trim();
+      // ?gateway=stopped: 中継が止まっているときの見え方 (タグのある先生が「確認できません」になる)
+      const stopped = one(params.gateway) === "stopped";
       const rows = [
         {
           id: "t5",
@@ -583,7 +585,13 @@ export function sampleFor(
         menuId: "s05",
         element: (
           <TeachersView
-            teachers={rows.filter((row) => row.name.includes(query))}
+            teachers={rows
+              .filter((row) => row.name.includes(query))
+              .map((row) =>
+                stopped && row.location.kind !== "no-tag"
+                  ? { ...row, location: { kind: "unavailable" } as const }
+                  : row,
+              )}
             query={query}
             basePath={base}
             miniGame={canPlayMiniGame(role)}
@@ -941,6 +949,11 @@ export function sampleFor(
             }))}
             rooms={ROOMS.map((room) => ({ id: room.id, name: room.name }))}
             devices={{
+              // ?gateway=stopped: 中継が止まっているときの見え方
+              gateway:
+                one(params.gateway) === "stopped"
+                  ? { lastSync: "11/30 9:40", stale: true }
+                  : { lastSync: "11/30 10:02", stale: false },
               registered: [
                 {
                   id: "d1",

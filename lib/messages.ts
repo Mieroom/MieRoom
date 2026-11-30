@@ -19,6 +19,8 @@ export const MESSAGES = {
   MI003: "いまは授業がありません。",
   MW001: (classes: string) =>
     `時間割が未定のクラスがあるため、空きが変わることがあります(未入力: ${classes})。`,
+  // S05(先生一覧): 位置を受け取れていない間の帯 (14-17 #19)
+  MW002: "いま、先生の位置を受け取れていません。位置は、確認できません。",
   ME101: (slotDate: string, deadlineDate: string) =>
     `申請の締め切りを過ぎています(${slotDate}の枠は、${deadlineDate} 12:00まで)。`,
   ME102: (lastDate: string) => `申請できるのは、30日先(${lastDate})までです。`,

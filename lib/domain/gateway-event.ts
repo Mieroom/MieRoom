@@ -60,12 +60,16 @@ export function whyNotUpdated(
 }
 
 export type LocationView =
-  { kind: "room"; room: string } | { kind: "out-of-area" } | { kind: "no-tag" };
+  | { kind: "room"; room: string }
+  | { kind: "out-of-area" }
+  | { kind: "no-tag" }
+  | { kind: "unavailable" };
 
 /**
- * S05's three states (外部設計書 14-10 #9). No tag registered: 位置情報なし. detected and
+ * S05's four states (外部設計書 14-10 #9, 14-17 #19). No tag registered: 位置情報なし. detected and
  * unknown (the beacon was lost for 15 seconds, not yet 60): the room. offline, or nothing
- * received yet, or a room that is gone: 検知エリア外.
+ * received yet, or a room that is gone: 検知エリア外. The relay is not sending (no 機器の同期 for
+ * more than 3 minutes): 確認できません (we do not know, so we do not say the teacher is out).
  */
 export function teacherLocationView(input: {
   tagId: string | null;
@@ -73,8 +77,11 @@ export function teacherLocationView(input: {
     status: "DETECTED" | "UNKNOWN" | "OFFLINE";
     roomName: string | null;
   } | null;
+  /** 中継が止まっている (最後の同期から 3 分より長い)。位置があっても、「確認できません」にする。 */
+  gatewayStale?: boolean;
 }): LocationView {
   if (input.tagId === null) return { kind: "no-tag" };
+  if (input.gatewayStale === true) return { kind: "unavailable" };
   const { location } = input;
   if (
     location === null ||

@@ -1,6 +1,7 @@
 import "server-only";
 import type { ClosureItem } from "@/lib/domain/closures";
 import { teacherLocationView } from "@/lib/domain/gateway-event";
+import { isGatewayStale } from "@/lib/domain/gateway-liveness";
 import { ALL_FREE, type RoomRow } from "@/lib/domain/room-status";
 import { dateColumnToText, textToDateColumn } from "@/lib/domain/school-date";
 import type { TeacherRow } from "@/components/screens/teachers-view";
@@ -113,14 +114,30 @@ export async function loadRoomList(): Promise<RoomRow[]> {
 }
 
 /**
+ * 中継 (ゲートウェイ) の状態: 最後の同期の時刻 (E24。行がなければ null) と、止まっているか
+ * (最後の同期から 3 分より長い。行がなければ、止まっているとはみなさない)。S05 の帯と S25 が使う。
+ */
+export async function loadGatewayState(
+  now: Date = new Date(),
+): Promise<{ lastSyncAt: Date | null; stale: boolean }> {
+  const result = await getDb().gatewayStatus.aggregate({
+    _max: { lastSyncAt: true },
+  });
+  const lastSyncAt = result._max.lastSyncAt;
+  return { lastSyncAt, stale: isGatewayStale(lastSyncAt, now) };
+}
+
+/**
  * S05. 位置は locations (E17) の最新の1件 (R7-2)。タグIDそのものは画面に渡さない。
+ * 中継が止まっているとき (14-17 #19) は、位置があっても「確認できません」にする。
  */
 export async function loadTeacherDirectory(
   year: number,
   query: string,
+  now: Date = new Date(),
 ): Promise<TeacherRow[]> {
   const db = getDb();
-  const [teachers, subjectRooms] = await Promise.all([
+  const [teachers, subjectRooms, gateway] = await Promise.all([
     db.teacher.findMany({
       where: {
         active: true,
@@ -153,7 +170,10 @@ export async function loadTeacherDirectory(
         room: { select: { name: true } },
       },
     }),
+    // 中継 (ゲートウェイ) が止まっているか。行がなければ、止まっているとはみなさない (これまでどおり)。
+    loadGatewayState(now),
   ]);
+  const gatewayStale = gateway.stale;
 
   const roomsBySubject = new Map<string, string[]>();
   for (const row of subjectRooms) {
@@ -174,6 +194,7 @@ export async function loadTeacherDirectory(
             roomName: teacher.location.room?.name ?? null,
           }
         : null,
+      gatewayStale,
     }),
     assignments: teacher.subjectTeachers
       .map((item) => ({

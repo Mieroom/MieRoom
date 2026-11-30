@@ -1,17 +1,22 @@
 import { Icon } from "@/components/ui/icon";
 import {
   Badge,
+  Callout,
   Card,
   EmptyState,
   FilterBar,
   Footnote,
   PageHeading,
 } from "@/components/ui/parts";
+import { MESSAGES } from "@/lib/messages";
 import { TeacherSearch } from "./teacher-search";
 
-// 先生の位置の 3 つの状態 (外部設計書 R7-2).
+// 先生の位置の 4 つの状態 (外部設計書 R7-2, 14-17 #19). unavailable: 位置を受け取れていない。
 export type TeacherLocation =
-  { kind: "room"; room: string } | { kind: "out-of-area" } | { kind: "no-tag" };
+  | { kind: "room"; room: string }
+  | { kind: "out-of-area" }
+  | { kind: "no-tag" }
+  | { kind: "unavailable" };
 
 export type TeacherRow = {
   id: string;
@@ -27,13 +32,17 @@ function LocationBox({ location }: { location: TeacherLocation }) {
       ? location.room
       : location.kind === "out-of-area"
         ? "検知エリア外"
-        : "位置情報なし";
+        : location.kind === "unavailable"
+          ? "確認できません"
+          : "位置情報なし";
   const note =
     location.kind === "room"
       ? "いま検知されている教室です"
       : location.kind === "out-of-area"
         ? "受信機に検知されていません(校外という意味ではありません)"
-        : "タグが登録されていません";
+        : location.kind === "unavailable"
+          ? "位置を受け取れていません"
+          : "タグが登録されていません";
   // Only a real room is loud (large navy on the brand tint). 検知エリア外 and
   // 位置情報なし are quieter, so they do not read like a place.
   const isRoom = location.kind === "room";
@@ -78,6 +87,11 @@ export function TeachersView({
   return (
     <>
       <PageHeading title="先生一覧" />
+      {teachers.some((teacher) => teacher.location.kind === "unavailable") && (
+        <Callout kind="warning" icon="info">
+          {MESSAGES.MW002}
+        </Callout>
+      )}
       <FilterBar>
         <TeacherSearch query={query} basePath={basePath} miniGame={miniGame} />
       </FilterBar>

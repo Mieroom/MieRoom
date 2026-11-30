@@ -243,6 +243,16 @@ model Device {
   @@map("devices")
 }
 
+// E24 ゲートウェイ (校内 PC の中継) の生存。機器の同期 (IF03) を受けた最後の時刻だけを持つ。
+// 先生の位置は、変わったときだけ届くので、届かないことでは、中継が止まったか分からない。1 分ごとの
+// 同期を心拍に使い、3 分より長く来なければ、先生の位置を「検知エリア外」として出す (読むときに計算)。
+model GatewayStatus {
+  gatewayId  String   @id @db.VarChar(64)
+  lastSyncAt DateTime
+
+  @@map("gateway_status")
+}
+
 // E07 クラスの教科
 model ClassSubject {
   classId   String @db.Uuid
