@@ -482,9 +482,9 @@ function Fields({
             errors={errors}
             defaultValue={row?.building}
           />
-          <Field label="分類" required error={errors.kind}>
+          <Field label="分類" required error={errors.roomKind}>
             <select
-              name="kind"
+              name="roomKind"
               defaultValue={row?.kind ?? "FREE"}
               className={fieldClass}
             >

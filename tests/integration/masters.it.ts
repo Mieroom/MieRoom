@@ -97,7 +97,7 @@ const toggle = async (kind: unknown, id: unknown, activeValue: unknown) => {
 const roomForm = (over: Partial<Record<string, string>> = {}) => ({
   name: "201",
   building: "",
-  kind: "FREE",
+  roomKind: "FREE",
   note: "",
   ...over,
 });
@@ -135,8 +135,8 @@ afterAll(async () => {
 
 const db = () => testDb();
 
-describe("教室(画面と同じ本文。分類の欄 kind が、マスタの種類 kind を上書きする)", () => {
-  it.fails("T-MST-001a [既知 #34] 教室を追加・編集できる(MI501)", async () => {
+describe("教室(画面と同じ本文。分類の欄は roomKind で、マスタの種類 kind と別の名前)", () => {
+  it("T-MST-001a 教室を追加・編集できる(MI501)", async () => {
     const added = await send(
       screenBody(
         "rooms",
@@ -155,7 +155,12 @@ describe("教室(画面と同じ本文。分類の欄 kind が、マスタの種
     const edited = await send(
       screenBody(
         "rooms",
-        roomForm({ name: "202", building: "本館", kind: "HOMEROOM", note: "" }),
+        roomForm({
+          name: "202",
+          building: "本館",
+          roomKind: "HOMEROOM",
+          note: "",
+        }),
         { id: room.id, version: room.updatedAt },
       ),
     );
@@ -166,88 +171,110 @@ describe("教室(画面と同じ本文。分類の欄 kind が、マスタの種
     ).toMatchObject({ name: "202", kind: "HOMEROOM", note: null });
   });
 
-  it.fails(
-    "T-MST-003e [既知 #34] 教室の文字数の境界(教室 20、棟・階 20、備考 50)。ちょうどは保存でき、超えると ME504",
-    async () => {
-      const ok = await send(
-        screenBody(
-          "rooms",
-          roomForm({ name: mixed(20), building: mixed(20), note: mixed(50) }),
-        ),
-      );
-      expect(ok.response.status).toBe(200);
-
-      const over = await send(
-        screenBody(
-          "rooms",
-          roomForm({ name: mixed(21), building: mixed(21), note: mixed(51) }),
-        ),
-      );
-      expect(over.response.status).toBe(400);
-      expect(over.body.errors).toEqual([
-        { field: "name", message: MESSAGES.ME504(20) },
-        { field: "building", message: MESSAGES.ME504(20) },
-        { field: "note", message: MESSAGES.ME504(50) },
-      ]);
-      expect(await db().room.count({ where: { name: mixed(21) } })).toBe(0);
-    },
-  );
-
-  it.fails(
-    "T-MST-005b [既知 #34] 教室名「ー」は、教室未定のしるしなので、ME518",
-    async () => {
-      for (const name of ["ー", "-"]) {
-        const { response, body } = await send(
-          screenBody("rooms", roomForm({ name })),
-        );
-        expect(response.status).toBe(400);
-        expect(body.errors).toEqual([
-          { field: "name", message: MESSAGES.ME518 },
-        ]);
-      }
-      expect(await db().room.count()).toBe(2); // seedBase の 2 部屋のまま
-    },
-  );
-
-  it.fails(
-    "T-MST-009a [既知 #34] 教室の名前を変えると、今日以降の授業の表示名も変わる。過去の授業は、当時の名前のまま",
-    async () => {
-      const lesson = (date: string) => ({
-        classId: ID.classA,
-        date: textToDateColumn(date),
-        startMinutes: PERIOD.p1.start,
-        endMinutes: PERIOD.p1.end,
-        subjectName: "プログラミング",
-        roomId: ID.roomFree,
-        roomName: ROOM_FREE_NAME,
-        kind: "FIXED" as const,
-      });
-      await db().lesson.create({ data: lesson("2026-11-09") }); // 昨日(過去)
-      await db().lesson.create({ data: lesson("2026-11-10") }); // 今日
-      await db().lesson.create({ data: lesson("2026-11-16") }); // これから
-      const room = await db().room.findUniqueOrThrow({
-        where: { id: ID.roomFree },
-      });
-
+  it("T-MST-001e 教室の分類は、ホームルームも空き教室も、入力のとおり保存される。マスタの種類(kind)を、分類で取り違えない", async () => {
+    for (const [name, roomKind, kind] of [
+      ["401", "HOMEROOM", "HOMEROOM"],
+      ["402", "FREE", "FREE"],
+    ] as const) {
       const { response, body } = await send(
-        screenBody("rooms", roomForm({ name: "展示室2", kind: "FREE" }), {
-          id: room.id,
-          version: room.updatedAt,
-        }),
+        screenBody("rooms", roomForm({ name, roomKind })),
       );
       expect(response.status).toBe(200);
-      expect(body).toMatchObject({ notice: "MI501", renamed: true });
-      const names = await db().lesson.findMany({
-        orderBy: { date: "asc" },
-        select: { date: true, roomName: true },
-      });
-      expect(names.map((l) => l.roomName)).toEqual([
-        ROOM_FREE_NAME,
-        "展示室2",
-        "展示室2",
+      expect(body).toMatchObject({ notice: "MI501" });
+      expect(
+        await db().room.findUniqueOrThrow({ where: { name } }),
+      ).toMatchObject({ kind });
+    }
+    // 追加した教室は、教室の一覧に並ぶ(マスタの種類は、rooms のまま届いている)
+    expect(await db().room.count()).toBe(4); // seedBase の 2 部屋 + 2 部屋
+  });
+
+  it("T-MST-001f 教室の分類が、ない・形が違うときは、ME501(項目 roomKind)で断り、教室は入らない", async () => {
+    for (const roomKind of [undefined, "", "OTHER", "free"]) {
+      const form = roomForm({ name: "403" }) as Record<string, string>;
+      if (roomKind === undefined) delete form.roomKind;
+      else form.roomKind = roomKind;
+      const { response, body } = await send(screenBody("rooms", form));
+      expect(response.status).toBe(400);
+      expect(body.errors).toEqual([
+        { field: "roomKind", message: MESSAGES.ME501 },
       ]);
-    },
-  );
+    }
+    expect(await db().room.count({ where: { name: "403" } })).toBe(0);
+    expect(await db().room.count()).toBe(2);
+  });
+
+  it("T-MST-003e 教室の文字数の境界(教室 20、棟・階 20、備考 50)。ちょうどは保存でき、超えると ME504", async () => {
+    const ok = await send(
+      screenBody(
+        "rooms",
+        roomForm({ name: mixed(20), building: mixed(20), note: mixed(50) }),
+      ),
+    );
+    expect(ok.response.status).toBe(200);
+
+    const over = await send(
+      screenBody(
+        "rooms",
+        roomForm({ name: mixed(21), building: mixed(21), note: mixed(51) }),
+      ),
+    );
+    expect(over.response.status).toBe(400);
+    expect(over.body.errors).toEqual([
+      { field: "name", message: MESSAGES.ME504(20) },
+      { field: "building", message: MESSAGES.ME504(20) },
+      { field: "note", message: MESSAGES.ME504(50) },
+    ]);
+    expect(await db().room.count({ where: { name: mixed(21) } })).toBe(0);
+  });
+
+  it("T-MST-005b 教室名「ー」は、教室未定のしるしなので、ME518", async () => {
+    for (const name of ["ー", "-"]) {
+      const { response, body } = await send(
+        screenBody("rooms", roomForm({ name })),
+      );
+      expect(response.status).toBe(400);
+      expect(body.errors).toEqual([{ field: "name", message: MESSAGES.ME518 }]);
+    }
+    expect(await db().room.count()).toBe(2); // seedBase の 2 部屋のまま
+  });
+
+  it("T-MST-009a 教室の名前を変えると、今日以降の授業の表示名も変わる。過去の授業は、当時の名前のまま", async () => {
+    const lesson = (date: string) => ({
+      classId: ID.classA,
+      date: textToDateColumn(date),
+      startMinutes: PERIOD.p1.start,
+      endMinutes: PERIOD.p1.end,
+      subjectName: "プログラミング",
+      roomId: ID.roomFree,
+      roomName: ROOM_FREE_NAME,
+      kind: "FIXED" as const,
+    });
+    await db().lesson.create({ data: lesson("2026-11-09") }); // 昨日(過去)
+    await db().lesson.create({ data: lesson("2026-11-10") }); // 今日
+    await db().lesson.create({ data: lesson("2026-11-16") }); // これから
+    const room = await db().room.findUniqueOrThrow({
+      where: { id: ID.roomFree },
+    });
+
+    const { response, body } = await send(
+      screenBody("rooms", roomForm({ name: "展示室2", roomKind: "FREE" }), {
+        id: room.id,
+        version: room.updatedAt,
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({ notice: "MI501", renamed: true });
+    const names = await db().lesson.findMany({
+      orderBy: { date: "asc" },
+      select: { date: true, roomName: true },
+    });
+    expect(names.map((l) => l.roomName)).toEqual([
+      ROOM_FREE_NAME,
+      "展示室2",
+      "展示室2",
+    ]);
+  });
 });
 
 describe("クラス・講師・教科の追加と編集(R5-1)", () => {

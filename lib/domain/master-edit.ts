@@ -80,13 +80,15 @@ export function parseRoom(raw: unknown): Parsed<RoomInput> {
   }
   optional(errors, "building", building, 20);
   optional(errors, "note", note, 50);
-  if (input.kind !== "HOMEROOM" && input.kind !== "FREE") {
-    errors.push({ field: "kind", message: MESSAGES.ME501 });
+  // The field is `roomKind`, not `kind`: the request already uses `kind` for "which master"
+  // (rooms / classes / ...), and one name for both made a room impossible to save (Issue #34).
+  if (input.roomKind !== "HOMEROOM" && input.roomKind !== "FREE") {
+    errors.push({ field: "roomKind", message: MESSAGES.ME501 });
   }
   return finish(errors, () => ({
     name,
     building: building === "" ? null : building,
-    kind: input.kind as RoomInput["kind"],
+    kind: input.roomKind as RoomInput["kind"],
     note: note === "" ? null : note,
   }));
 }
