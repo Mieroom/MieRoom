@@ -83,9 +83,7 @@ export function TeachersView({
       </FilterBar>
       <div className="my-3 text-xs text-muted">{teachers.length}人を表示</div>
       {teachers.length === 0 ? (
-        <EmptyState title="先生が見つかりません">
-          名前の条件を変えてください。
-        </EmptyState>
+        <EmptyState title="先生が見つかりません" />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
           {teachers.map((teacher) => (
