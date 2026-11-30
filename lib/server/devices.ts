@@ -48,6 +48,19 @@ export async function applyDeviceSync(
     }
   }
 
+  // 0. 中継が生きている印 (心拍)。最後の同期の時刻だけを持つ。時刻は戻さない。1 分に 1 回、
+  //    通常は 1 つの文で済む (まだ行がないときだけ、作る)。
+  const touched = await db.gatewayStatus.updateMany({
+    where: { gatewayId: sync.gatewayId, lastSyncAt: { lt: now } },
+    data: { lastSyncAt: now },
+  });
+  if (touched.count === 0) {
+    await db.gatewayStatus.createMany({
+      data: [{ gatewayId: sync.gatewayId, lastSyncAt: now }],
+      skipDuplicates: true, // 同時に届いても、1 つの行
+    });
+  }
+
   // 1. 10 分来ない未登録の行を消す。
   await db.device.deleteMany({
     where: {

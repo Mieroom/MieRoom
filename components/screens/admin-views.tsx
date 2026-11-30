@@ -784,6 +784,28 @@ export function ExportView({
   );
 }
 
+/** 中継 (校内 PC) の状態を 1 行で。止まっているときは目立たせる (14-17 #19)。 */
+function GatewayStatusLine({
+  gateway,
+}: {
+  gateway: { lastSync: string | null; stale: boolean };
+}) {
+  const text =
+    gateway.lastSync === null
+      ? "中継: まだ同期がありません"
+      : gateway.stale
+        ? `中継: 停止(最後の同期 ${gateway.lastSync})`
+        : `中継: 最後の同期 ${gateway.lastSync}(正常)`;
+  return (
+    <p
+      role={gateway.stale ? "alert" : undefined}
+      className={`mb-3 text-xs ${gateway.stale ? "font-semibold text-red-ink" : "text-muted"}`}
+    >
+      {text}
+    </p>
+  );
+}
+
 // S25 タグ・受信機
 export function AccessView({
   teachers,
@@ -800,6 +822,8 @@ export function AccessView({
   rooms: { id: string; name: string }[];
   /** 機器 (14-17): 中継が見た、教室側の ESP32 */
   devices: {
+    /** 中継の状態 (14-17 #19): 最後の同期の時刻 (まだなければ null) と、止まっているか */
+    gateway: { lastSync: string | null; stale: boolean };
     registered: {
       id: string;
       espMac: string;
@@ -824,6 +848,7 @@ export function AccessView({
         </Callout>
       )}
       <SectionHead title="機器" />
+      <GatewayStatusLine gateway={devices.gateway} />
       <h3 className="mb-2 text-xs font-semibold">未登録の機器</h3>
       {devices.unregistered.length === 0 ? (
         <EmptyState title="未登録の機器は、見つかっていません" />

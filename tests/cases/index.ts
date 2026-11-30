@@ -3,6 +3,7 @@ import { DELETION_CASES } from "./deletion.cases";
 import { DEVICE_CASES } from "./devices.cases";
 import { EXPORT_CASES } from "./export.cases";
 import { GATEWAY_CASES } from "./gateway.cases";
+import { GATEWAY_LIVENESS_CASES } from "./gateway-liveness.cases";
 import { LINK_CLOSURE_CASES } from "./links-closures.cases";
 import { MASTER_CASES } from "./masters.cases";
 import { BLOCK_CASES } from "./room-block.cases";
@@ -24,4 +25,5 @@ export const ALL_CASES: readonly TestCase[] = [
   ...DELETION_CASES,
   ...GATEWAY_CASES,
   ...DEVICE_CASES,
+  ...GATEWAY_LIVENESS_CASES,
 ];
