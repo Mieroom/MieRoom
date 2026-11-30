@@ -3,9 +3,12 @@ import { defineCases } from "./schema";
 // 機器(教室側の ESP32。S25 の「機器」と、中継との同期)のテストケース台帳。期待値は、決めた設計
 // (外部設計書 14-17。2026-11-25 に、ソフト主導案に合わせて書き直す予定)と、既存の規則(S25 の
 // 受信機の規則 ME509・ME514・ME501・MI501、同時の操作 ME902、位置の受け口 IF01 の認証・形・時刻)から
-// 書いた。実装を見て期待値を決めない。外部設計書の本文への反映がまだなので、すべて「条件付き」にしてある
-// (反映したら、「確定」に直す)。設計書が応答コードまでは決めていない拒否は、「エラーの応答(DB は変わらない)」
-// とだけ書く。基準の「いま」は 2026-11-10(火)10:00 JST。
+// 書いた。実装を見て期待値を決めない。外部設計書への反映(2026-11-30: 04・06-3・09・10・11 章、14-17)の
+// あと、設計書に規則が書いてあるものは「確定」にした(23 件)。次の 7 件は、設計書に書いていない部分が
+// あるので、「条件付き」のまま: 004(同じ回の同じ機器は新しい時刻)、008(10 分ちょうどの境目)、
+// 014(S25 から受信機を外す入口。画面は、なくした)、026・027(不正な操作の応答コード)、
+// 028・029(先に消えていたときの 404)。設計書が応答コードまでは決めていない拒否は、「エラーの応答
+// (DB は変わらない)」とだけ書く。基準の「いま」は 2026-11-10(火)10:00 JST。
 const REFS_SYNC = ["外部設計書 14-17(同期)", "09 IF01(認証・形・時刻)"];
 const REFS_ADMIN = [
   "外部設計書 14-17(S25 の機器)",
@@ -25,7 +28,7 @@ export const DEVICE_CASES = defineCases([
       "正しい本文を、違う鍵・違う X-Gateway-ID・認証のヘッダーなしで送る。鍵を未設定にして、正しい認証で送る",
     expected:
       "前の 3 つは 401 と unauthorized(同じ答え)。未設定は 403 と gateway_disabled。機器の行は 0 件のまま",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -38,7 +41,7 @@ export const DEVICE_CASES = defineCases([
     input: "機器 2 台(MAC と届いた時刻)を送る",
     expected:
       "200 と { success: true, registered: [] }。機器の行は 2 件で、受信機は結びついていない(未登録)。時刻は、送った時刻のとおり",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -52,7 +55,7 @@ export const DEVICE_CASES = defineCases([
     input: "機器なしの本文を送る",
     expected:
       "200。registered は、登録済みの 3 台の「MAC=受信機ID」(MAC の順)。未登録の 1 台は含まれない",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -80,7 +83,7 @@ export const DEVICE_CASES = defineCases([
     precondition: "機器の行は 0 件",
     input: "時刻が、いまから 5 分先の機器と、5 分 1 秒先の機器を送る",
     expected: "5 分先の機器は、その時刻のまま。5 分 1 秒先の機器は、いまの時刻",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -92,7 +95,7 @@ export const DEVICE_CASES = defineCases([
     precondition: "機器の行は 0 件",
     input: "同じ MAC を、小文字と大文字で、別々の回に送る",
     expected: "機器の行は 1 つで、MAC は大文字(02:00:00:00:0A:BC)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -107,7 +110,7 @@ export const DEVICE_CASES = defineCases([
       "未登録の機器 60 台を、1 回で送る。そのあと、作られた 1 台の時刻を更新する",
     expected:
       "未登録の行は 50 件(60 台のうち)。対応表は、登録済みの 1 台のまま。更新は通り、未登録の件数は 50 のまま",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -135,7 +138,7 @@ export const DEVICE_CASES = defineCases([
     precondition: "機器の行は 0 件",
     input: "時刻が、10 分 1 秒前の機器と、10 分前ちょうどの機器を送る",
     expected: "10 分 1 秒前の機器は作らず、10 分前ちょうどの機器は作る",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -150,7 +153,7 @@ export const DEVICE_CASES = defineCases([
       "正しい機器 1 台と、形の違う MAC 1 つ(ハイフン区切り、区切りなし、5 つ、7 つ、16 進でない文字、00:00:00:00:00:00、FF:FF:FF:FF:FF:FF、01:00:00:00:00:01、空)を、順に送る",
     expected:
       "すべて 400 と invalid_request_body。正しい機器も含め、機器の行は 0 件のまま",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -165,7 +168,7 @@ export const DEVICE_CASES = defineCases([
       "壊れた JSON、知らない項目つき(本文と機器の中)、時刻が「2026-11-10 10:00:00」、機器 101 台、Content-Type が text/plain・なし、配列そのもの",
     expected:
       "壊れた JSON は 400 と invalid_json。ほかは 400 と invalid_request_body。機器の行は 0 件のまま",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -178,7 +181,7 @@ export const DEVICE_CASES = defineCases([
     precondition: "機器の行は 0 件",
     input: "gatewayId を、ヘッダーと違う値にして送る(対照: 同じなら 200)",
     expected: "400 と gateway_id_mismatch。機器の行は 0 件のまま",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -193,7 +196,7 @@ export const DEVICE_CASES = defineCases([
       "空白を足して、ちょうど 16KB の本文と、16KB と 1 バイトの本文を送る。Content-Length を 16KB と 1 バイトにして送る",
     expected:
       "ちょうど 16KB は 200。16KB 超は、どちらも 413 と payload_too_large。保存しない",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -222,7 +225,7 @@ export const DEVICE_CASES = defineCases([
     input: "機器 1 台を送る",
     expected:
       "ログは 1 行で、gateway.device-sync を含み、鍵・Authorization・Bearer・機器の MAC を含まない",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -237,7 +240,7 @@ export const DEVICE_CASES = defineCases([
       "DB に届かない(P1001)エラーと、ほかのエラー(接続先を含む文面)で、同期を送る",
     expected:
       "503 と database_unavailable。ほかは 500 と internal_server_error。答えにも、ログにも、接続先や秘密の値が出ない",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -251,7 +254,7 @@ export const DEVICE_CASES = defineCases([
     input: "未登録の 1 台を、教室「展示室」の受信機ID「306」に結びつける",
     expected:
       "200 と MI501。機器は受信機「306」に結びつく。受信機「306」が、教室「展示室」の受信機として作られる。次の同期の対応表に「MAC=306」が出る",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -264,7 +267,7 @@ export const DEVICE_CASES = defineCases([
     precondition: "未登録の機器が 2 台。教室「展示室」に受信機「304」がある",
     input: "2 台とも、教室「展示室」の受信機ID「304」に結びつける",
     expected: "どちらも 200。受信機は 1 件のまま。2 台とも「304」に結びつく",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -277,7 +280,7 @@ export const DEVICE_CASES = defineCases([
     input: "「  307 」(前後に空白)と、x を 64 個並べた ID で、それぞれ登録する",
     expected:
       "どちらも 200。「307」と、x を 64 個の受信機ID として結びつく。受信機は 3 件",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -292,7 +295,7 @@ export const DEVICE_CASES = defineCases([
       "受信機ID を、空白だけ、「a b」「a/b」「a;b」「é」「あ」「a,b」、x を 65 個にして登録する",
     expected:
       "空は 400 と ME501。ほかはすべて 400 と ME514。機器は未登録のまま、受信機は 1 件のまま",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -306,7 +309,7 @@ export const DEVICE_CASES = defineCases([
     input: "その機器を、教室「101」の受信機ID「304」に結びつける",
     expected:
       "400 と ME509。機器は未登録のまま。受信機は 1 件のまま(「101」に「304」は作られない)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -322,7 +325,7 @@ export const DEVICE_CASES = defineCases([
       "その機器を、教室「101」の受信機ID「305」に結びつける。同じ操作をもう一度する",
     expected:
       "どちらも 200 と MI501。機器は「305」に結びつく。受信機「304」は、使う機器がなくなり、消える。受信機は「305」の 1 件(繰り返しても増えず、消えない)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -395,7 +398,7 @@ export const DEVICE_CASES = defineCases([
     input: "1 台を、教室「101」の受信機ID「305」に付け替える",
     expected:
       "200。付け替えた 1 台は「305」、もう 1 台は「304」のまま。受信機は「304」「305」の 2 件",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -410,7 +413,7 @@ export const DEVICE_CASES = defineCases([
       "1 台を外す。もう 1 台を外す。そのあと、未登録の機器を 1 台作り、機器のない受信機「312」がある状態で、その機器を外す",
     expected:
       "1 台目を外しても、受信機「304」は 1 件残り、もう 1 台は「304」のまま。2 台目で、「304」が消える(0 件)。未登録の機器を外しても、機器のない受信機「312」は、そのまま(1 件)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -423,7 +426,7 @@ export const DEVICE_CASES = defineCases([
     precondition: "機器が、受信機「304」に結びついている",
     input: "その機器を外す。そのあと、その機器の時刻を送る",
     expected: "対応表は空。その MAC の行が、新しい行として、未登録で作られる",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -438,7 +441,7 @@ export const DEVICE_CASES = defineCases([
       "1 台を教室「展示室」の受信機ID「311」に、もう 1 台を教室「101」の「311」に、同時に結びつける",
     expected:
       "片方は 200、もう片方は 400 と ME509。受信機「311」は 1 件。登録済みの機器は 1 台",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
 ]);
