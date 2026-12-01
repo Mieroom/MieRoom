@@ -245,7 +245,7 @@ model Device {
 
 // E24 ゲートウェイ (校内 PC の中継) の生存。機器の同期 (IF03) を受けた最後の時刻だけを持つ。
 // 先生の位置は、変わったときだけ届くので、届かないことでは、中継が止まったか分からない。1 分ごとの
-// 同期を心拍に使い、3 分より長く来なければ、先生の位置を「検知エリア外」として出す (読むときに計算)。
+// 同期を心拍に使い、3 分より長く来なければ、先生の位置を「確認できません」として出す (読むときに計算)。
 model GatewayStatus {
   gatewayId  String   @id @db.VarChar(64)
   lastSyncAt DateTime
@@ -417,6 +417,10 @@ model Location {
   lastEventId    String         @db.Uuid
   lastOccurredAt DateTime
   updatedAt      DateTime
+  // 中継が 1 分ごとの同期 (IF03 の present) で「まだ、その教室にいる」と知らせた最後の時刻 (サーバーの時計)。
+  // 空は、まだ知らせが来ていないこと。S05 は、max(lastSeenAt, updatedAt) から 3 分より長く確認できない
+  // detected・unknown を「検知エリア外」にする (読むときに計算し、行は書き換えない。R7-2)。
+  lastSeenAt     DateTime?
 
   // 講師を消すと位置も消える (R5-7)。教室を消すと、教室だけが空になる。
   teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)

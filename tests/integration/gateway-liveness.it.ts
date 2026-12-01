@@ -12,9 +12,12 @@ import { testDb, closeDatabase, resetDatabase } from "./support/db";
 import { ID, seedBase } from "./support/fixtures";
 
 // 中継(ゲートウェイ)の生存(T-GWL、外部設計書 14-17 #19、14-12 の未決): 機器の同期(IF03)を心拍に使い、
-// 最後の同期から 3 分より長く来なければ、先生の位置(S05)を「確認できません」にする。the route, the real
-// saving code, the real reading code and a real database. 基準の「いま」は 2026-11-10(火)10:00 JST。
-// 期待値は、決めた設計(14-17 #19)から書いた(tests/cases/gateway-liveness.cases.ts と同じ内容)。
+// 最後の同期から 3 分より長く来なければ、先生の位置(S05)を「確認できません」にする。さらに(14-23)、同じ
+// 同期に載る「いま教室にいる先生」(present)で、先生ごとの「まだいる」を知らせ、3 分より長く確認できない
+// detected・unknown は「検知エリア外」にする(中継がなくても、疑似の行は 3 分で検知エリア外)。
+// the route, the real saving code, the real reading code and a real database.
+// 基準の「いま」は 2026-11-10(火)10:00 JST。
+// 期待値は、決めた設計(14-17 #19、14-23)から書いた(tests/cases/gateway-liveness.cases.ts と同じ内容)。
 
 const KEY = "9f".repeat(32);
 const GATEWAY = "school-pc-001";
@@ -69,6 +72,20 @@ async function send(
 
 const db = () => testDb();
 const emptySync = () => ({ gatewayId: GATEWAY, devices: [] });
+/** 田村(タグ 12)が、教室「展示室」(受信機 304)に、まだいると知らせる同期 */
+const stillHere = () => ({
+  gatewayId: GATEWAY,
+  devices: [],
+  present: [{ minor: 12, roomId: "304" }],
+});
+const syncWith = (present: unknown) => ({
+  gatewayId: GATEWAY,
+  devices: [],
+  present,
+});
+const seenOf = async () =>
+  (await db().location.findUnique({ where: { teacherId: ID.teacher } }))
+    ?.lastSeenAt ?? null;
 const lastSync = async () =>
   (await db().gatewayStatus.findUnique({ where: { gatewayId: GATEWAY } }))
     ?.lastSyncAt ?? null;
@@ -150,16 +167,15 @@ describe("機器の同期を受けると、中継の生存の時刻が残る", (
 });
 
 describe("先生の位置の表示(S05)", () => {
-  it("T-GWL-010 一度も同期が来ていなければ、これまでどおり、教室が出る(機器の同期を送らない中継を巻き込まない)", async () => {
+  it("T-GWL-010 一度も同期が来ていなければ、中継が止まったとは言わない(確認できません、にならない)。時間がたてば、検知エリア外", async () => {
     expect(await tamura(NOW_MS)).toEqual({ kind: "room", room: "展示室" });
     expect(await tamura(NOW_MS + 24 * 60 * MINUTE)).toEqual({
-      kind: "room",
-      room: "展示室",
+      kind: "out-of-area",
     });
   });
 
   it("T-GWL-011 最後の同期から 3 分までは教室が出る。3 分より 1 ミリ秒長いと、「確認できません」", async () => {
-    expect(await send(emptySync())).toBe(200); // 同期は、NOW_MS
+    expect(await send(stillHere())).toBe(200); // 同期は、NOW_MS
     expect(await tamura(NOW_MS + MINUTE)).toEqual({
       kind: "room",
       room: "展示室",
@@ -177,12 +193,12 @@ describe("先生の位置の表示(S05)", () => {
   });
 
   it("T-GWL-012 中継が戻って同期が来れば、教室の表示に戻る。位置の行は、書き換えていない", async () => {
-    expect(await send(emptySync())).toBe(200);
+    expect(await send(stillHere())).toBe(200);
     expect(await tamura(NOW_MS + 10 * MINUTE)).toEqual({
       kind: "unavailable",
     });
     vi.setSystemTime(new Date(NOW_MS + 10 * MINUTE));
-    expect(await send(emptySync())).toBe(200);
+    expect(await send(stillHere())).toBe(200);
     expect(await tamura(NOW_MS + 10 * MINUTE)).toEqual({
       kind: "room",
       room: "展示室",
@@ -233,5 +249,194 @@ describe("先生の位置の表示(S05)", () => {
     expect(lines[0]).toContain("gateway.device-sync");
     expect(lines[0]).not.toContain(KEY);
     expect(lines[0]).not.toContain("Bearer");
+  });
+});
+
+describe("先生ごとの「まだいる」と期限(14-23)", () => {
+  it("T-GWL-020 同期の present に載った先生は、最後に確認した時刻がサーバーの時刻で残る。位置(教室・状態・イベント)は変わらない", async () => {
+    const before = await db().location.findUniqueOrThrow({
+      where: { teacherId: ID.teacher },
+    });
+    expect(before.lastSeenAt).toBeNull();
+    expect(await send(stillHere())).toBe(200);
+    expect((await seenOf())?.getTime()).toBe(NOW_MS);
+    vi.setSystemTime(new Date(NOW_MS + MINUTE));
+    expect(await send(stillHere())).toBe(200);
+    expect((await seenOf())?.getTime()).toBe(NOW_MS + MINUTE);
+    const after = await db().location.findUniqueOrThrow({
+      where: { teacherId: ID.teacher },
+    });
+    expect({ ...after, lastSeenAt: null }).toEqual(before);
+  });
+
+  it("T-GWL-021 中継がなくても(疑似の行)、更新から 3 分までは教室。3 分より 1 ミリ秒長いと、検知エリア外", async () => {
+    // 行の更新は NOW_MS の 30 秒前。同期は 1 度も来ていない。
+    expect(await tamura(NOW_MS)).toEqual({ kind: "room", room: "展示室" });
+    expect(await tamura(NOW_MS + 2 * MINUTE + 30_000)).toEqual({
+      kind: "room",
+      room: "展示室",
+    });
+    expect(await tamura(NOW_MS + 2 * MINUTE + 30_001)).toEqual({
+      kind: "out-of-area",
+    });
+    expect(await tamura(NOW_MS + 60 * MINUTE)).toEqual({
+      kind: "out-of-area",
+    });
+  });
+
+  it("T-GWL-022 中継が 1 分ごとに「まだいる」を送り続ければ、10 分たっても教室のまま(同じ教室に何時間いても消えない)", async () => {
+    for (let minute = 1; minute <= 10; minute += 1) {
+      vi.setSystemTime(new Date(NOW_MS + minute * MINUTE));
+      expect(await send(stillHere())).toBe(200);
+    }
+    expect(await tamura(NOW_MS + 10 * MINUTE + 30_000)).toEqual({
+      kind: "room",
+      room: "展示室",
+    });
+  });
+
+  it("T-GWL-023 中継は生きていても、その先生が present にいなければ、3 分で検知エリア外(確認できません、ではない)", async () => {
+    for (let minute = 1; minute <= 10; minute += 1) {
+      vi.setSystemTime(new Date(NOW_MS + minute * MINUTE));
+      expect(await send(syncWith([]))).toBe(200);
+    }
+    expect(await tamura(NOW_MS + 10 * MINUTE + 30_000)).toEqual({
+      kind: "out-of-area",
+    });
+  });
+
+  it("T-GWL-024 present が位置と合わないときは、何も更新しない(別の教室、登録のない先生・受信機、無効の先生、offline、位置のない先生)。200", async () => {
+    await db().receiver.create({
+      data: { receiverId: "305", roomId: ID.roomHome },
+    });
+    // 位置のない先生(タグ 13)
+    await db().teacher.create({
+      data: { displayName: "山田", tagId: "13" },
+    });
+    // 別の教室(305)、登録のない先生(99)、登録のない受信機(999)、位置のない先生(13)
+    const unmatched = [
+      { minor: 12, roomId: "305" },
+      { minor: 99, roomId: "304" },
+      { minor: 12, roomId: "999" },
+      { minor: 13, roomId: "304" },
+    ];
+    expect(await send(syncWith(unmatched))).toBe(200);
+    expect(await seenOf()).toBeNull();
+    expect(await db().location.count()).toBe(1); // 位置のない先生に、行は作らない
+
+    // 無効の先生
+    await db().teacher.update({
+      where: { id: ID.teacher },
+      data: { active: false },
+    });
+    expect(await send(stillHere())).toBe(200);
+    expect(await seenOf()).toBeNull();
+    await db().teacher.update({
+      where: { id: ID.teacher },
+      data: { active: true },
+    });
+
+    // offline の行
+    await db().location.update({
+      where: { teacherId: ID.teacher },
+      data: { status: "OFFLINE" },
+    });
+    expect(await send(stillHere())).toBe(200);
+    expect(await seenOf()).toBeNull();
+
+    // 合う条件に戻せば、更新される(上の「何もしない」は、データの不備ではなく、規則のため)
+    await db().location.update({
+      where: { teacherId: ID.teacher },
+      data: { status: "DETECTED" },
+    });
+    expect(await send(stillHere())).toBe(200);
+    expect((await seenOf())?.getTime()).toBe(NOW_MS);
+  });
+
+  it("T-GWL-025 時刻は戻らない。遅れて処理された古い present で、新しい時刻を上書きしない", async () => {
+    vi.setSystemTime(new Date(NOW_MS + 5 * MINUTE));
+    expect(await send(stillHere())).toBe(200);
+    vi.setSystemTime(new Date(NOW_MS + 2 * MINUTE));
+    expect(await send(stillHere())).toBe(200);
+    expect((await seenOf())?.getTime()).toBe(NOW_MS + 5 * MINUTE);
+  });
+
+  it("T-GWL-026 形の違う present・認証に通らない要求は、時刻を更新せず、中継が生きている印にもならない", async () => {
+    const bad: unknown[] = [
+      [{ minor: "12", roomId: "304" }], // 数は数
+      [{ minor: 12, roomId: "" }],
+      [{ minor: -1, roomId: "304" }],
+      [{ minor: 65536, roomId: "304" }],
+      [{ minor: 12, roomId: "304", status: "detected" }], // 知らない項目
+      Array.from({ length: 201 }, (_, index) => ({
+        minor: index,
+        roomId: "304",
+      })),
+      "x",
+    ];
+    for (const present of bad) {
+      expect(await send(syncWith(present))).toBe(400);
+    }
+    expect(await send(stillHere(), { authorization: "Bearer wrong" })).toBe(
+      401,
+    );
+    cfg.key = "";
+    expect(await send(stillHere())).toBe(403);
+    expect(await seenOf()).toBeNull();
+    expect(await db().gatewayStatus.count()).toBe(0);
+  });
+
+  it("T-GWL-027 中継が止まっていて、位置も期限切れなら、「確認できません」が先(止まっていると分かる)", async () => {
+    expect(await send(syncWith([]))).toBe(200); // 同期は NOW_MS。先生の確認は、その前
+    expect(await tamura(NOW_MS + 10 * MINUTE)).toEqual({
+      kind: "unavailable",
+    });
+  });
+
+  it("T-GWL-028 unknown も、detected と同じ。3 分までは教室、present があれば続き、なければ検知エリア外", async () => {
+    await db().location.update({
+      where: { teacherId: ID.teacher },
+      data: { status: "UNKNOWN" },
+    });
+    expect(await tamura(NOW_MS + 2 * MINUTE + 30_000)).toEqual({
+      kind: "room",
+      room: "展示室",
+    });
+    expect(await tamura(NOW_MS + 2 * MINUTE + 30_001)).toEqual({
+      kind: "out-of-area",
+    });
+    vi.setSystemTime(new Date(NOW_MS + 2 * MINUTE));
+    expect(await send(stillHere())).toBe(200);
+    expect(await tamura(NOW_MS + 5 * MINUTE)).toEqual({
+      kind: "room",
+      room: "展示室",
+    });
+  });
+
+  it("T-GWL-029 offline は、確認の時刻に関わらず検知エリア外のまま。タグ未登録は位置情報なしのまま", async () => {
+    await db().location.update({
+      where: { teacherId: ID.teacher },
+      data: { status: "OFFLINE" },
+    });
+    expect(await send(stillHere())).toBe(200);
+    expect(await tamura(NOW_MS)).toEqual({ kind: "out-of-area" });
+    await db().teacher.update({
+      where: { id: ID.teacher },
+      data: { tagId: null },
+    });
+    expect(await tamura(NOW_MS + 60 * MINUTE)).toEqual({ kind: "no-tag" });
+  });
+
+  it("T-GWL-030 ログには、先生の人数と更新した数だけを出し、タグ・教室・MAC・鍵は出さない", async () => {
+    expect(await send(stillHere())).toBe(200);
+    const lines = info.mock.calls.map((call: unknown[]) => String(call[0]));
+    expect(lines).toHaveLength(1);
+    const fields = JSON.parse(lines[0]) as Record<string, unknown>;
+    expect(fields.present).toBe(1);
+    expect(fields.refreshed).toBe(1);
+    expect(lines[0]).not.toContain("minor");
+    expect(lines[0]).not.toContain("roomId");
+    expect(lines[0]).not.toContain('"304"');
+    expect(lines[0]).not.toContain(KEY);
   });
 });

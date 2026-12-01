@@ -90,11 +90,13 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   // 4. Save, and answer with the table of registered devices.
   try {
-    const { registered } = await applyDeviceSync(sync, new Date());
+    const { registered, refreshed } = await applyDeviceSync(sync, new Date());
     return done(respond(200, { success: true, registered }), {
       gatewayId: sync.gatewayId,
       received: sync.devices.length,
       registered: registered.length,
+      present: sync.present?.length ?? 0,
+      refreshed,
     });
   } catch (error) {
     const unavailable = isDatabaseUnavailable(error);

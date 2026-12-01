@@ -36,7 +36,7 @@ export type DeviceMapping = { senderMac: string; receiverId: string };
 export async function applyDeviceSync(
   sync: DeviceSync,
   now: Date,
-): Promise<{ registered: DeviceMapping[] }> {
+): Promise<{ registered: DeviceMapping[]; refreshed: number }> {
   const db = getDb();
 
   const latest = new Map<string, Date>();
@@ -60,6 +60,11 @@ export async function applyDeviceSync(
       skipDuplicates: true, // 同時に届いても、1 つの行
     });
   }
+
+  // 0b. 「いま教室にいる先生」(present) の、最後に確認した時刻を、サーバーの時計で更新する (14-23)。
+  //     位置 (教室と状態) は変えない。教室が、いまの位置と一致する行だけ。offline の行は、期限切れの
+  //     対象ではないので触らない。1 つの文で、何人分でも (往復を増やさない)。時刻は戻さない。
+  const refreshed = await refreshPresent(sync.present ?? [], now);
 
   // 1. 10 分来ない未登録の行を消す。
   await db.device.deleteMany({
@@ -121,7 +126,32 @@ export async function applyDeviceSync(
         ? []
         : [{ senderMac: row.espMac, receiverId: row.receiver.receiverId }],
     ),
+    refreshed,
   };
+}
+
+/**
+ * 中継が「まだいる」と知らせた先生の、位置の行の lastSeenAt を、`now` にする。タグ (minor) の講師が
+ * 有効で、受信機ID の教室が、いまの位置の教室と同じで、状態が offline でない行だけ。登録のない先生・
+ * 教室、別の教室に移った先生は、何もしない (位置を決めるのは、イベントだけ)。更新した行の数を返す。
+ */
+async function refreshPresent(
+  present: NonNullable<DeviceSync["present"]>,
+  now: Date,
+): Promise<number> {
+  if (present.length === 0) return 0;
+  const tags = present.map((entry) => String(entry.minor));
+  const receivers = present.map((entry) => entry.roomId);
+  return getDb().$executeRaw`
+    UPDATE "locations" AS l
+    SET "lastSeenAt" = ${now}
+    FROM unnest(${tags}::text[], ${receivers}::text[]) AS p("tag", "receiver")
+    JOIN "teachers" AS t ON t."tagId" = p."tag" AND t."active"
+    JOIN "receivers" AS r ON r."receiverId" = p."receiver"
+    WHERE l."teacherId" = t."id"
+      AND l."roomId" = r."roomId"
+      AND l."status" <> 'OFFLINE'::"location_status"
+      AND (l."lastSeenAt" IS NULL OR l."lastSeenAt" < ${now})`;
 }
 
 // ---- 管理画面 (S25 の「機器」) ----------------------------------------------------------------

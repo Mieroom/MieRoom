@@ -156,38 +156,40 @@ describe("whyNotUpdated", () => {
 });
 
 describe("teacherLocationView (S05 の3状態、14-10 #9)", () => {
+  // 基準の「いま」と、たったいま確認した位置 (期限切れの規則は tests/gateway-liveness.test.ts)。
+  const now = new Date("2026-11-10T10:00:00+09:00");
   const at = (
     status: "DETECTED" | "UNKNOWN" | "OFFLINE",
     roomName: string | null = "304",
-  ) => ({ status, roomName });
+  ) => ({ status, roomName, confirmedAt: now });
 
   it("タグが登録されていなければ、位置情報なし(位置があっても)", () => {
-    expect(teacherLocationView({ tagId: null, location: null })).toEqual({
+    expect(teacherLocationView({ tagId: null, location: null, now })).toEqual({
       kind: "no-tag",
     });
     expect(
-      teacherLocationView({ tagId: null, location: at("DETECTED") }),
+      teacherLocationView({ tagId: null, location: at("DETECTED"), now }),
     ).toEqual({ kind: "no-tag" });
   });
 
   it("detected と unknown は教室名。offline は検知エリア外", () => {
     expect(
-      teacherLocationView({ tagId: "12", location: at("DETECTED") }),
+      teacherLocationView({ tagId: "12", location: at("DETECTED"), now }),
     ).toEqual({ kind: "room", room: "304" });
     expect(
-      teacherLocationView({ tagId: "12", location: at("UNKNOWN") }),
+      teacherLocationView({ tagId: "12", location: at("UNKNOWN"), now }),
     ).toEqual({ kind: "room", room: "304" });
     expect(
-      teacherLocationView({ tagId: "12", location: at("OFFLINE") }),
+      teacherLocationView({ tagId: "12", location: at("OFFLINE"), now }),
     ).toEqual({ kind: "out-of-area" });
   });
 
   it("まだ何も届いていない、または教室がなくなった: 検知エリア外", () => {
-    expect(teacherLocationView({ tagId: "12", location: null })).toEqual({
+    expect(teacherLocationView({ tagId: "12", location: null, now })).toEqual({
       kind: "out-of-area",
     });
     expect(
-      teacherLocationView({ tagId: "12", location: at("DETECTED", null) }),
+      teacherLocationView({ tagId: "12", location: at("DETECTED", null), now }),
     ).toEqual({ kind: "out-of-area" });
   });
 });
