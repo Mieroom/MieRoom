@@ -267,24 +267,40 @@ export function RoomsView({
           }
         />
       ) : layout === "cards" ? (
-        // One block per floor: a floor starts on a new line, and a floor with more rooms than
-        // columns (a narrow screen) wraps inside its own block.
-        <div className="space-y-3">
-          {groupByFloor(rooms).map((group) => (
-            <div
-              key={group.floor}
-              className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6"
-            >
-              {group.rooms.map((room) => (
-                <RoomCard
-                  key={room.id}
-                  room={room}
-                  periodNo={periodNo}
-                  reserveHref={reserveHref(room.id)}
-                />
-              ))}
-            </div>
-          ))}
+        // One framed block per floor, with the floor as its heading: a floor starts on a new
+        // line, and a floor with more rooms than columns (a narrow screen) wraps inside its frame.
+        <div className="space-y-4">
+          {groupByFloor(rooms).map((group) => {
+            const label = group.floor || "階の指定なし";
+            return (
+              <section
+                key={group.floor}
+                aria-label={label}
+                className="rounded-[11px] border border-line bg-[#f6f8fc] p-3 sm:p-4"
+              >
+                <h2 className="mb-3 flex items-center gap-2 text-[13px] font-bold text-[#14246b]">
+                  <span
+                    aria-hidden="true"
+                    className="h-4 w-1 rounded-sm bg-[#2f6fe4]"
+                  />
+                  {label}
+                  <span className="text-[11px] font-normal text-muted">
+                    {group.rooms.length}教室
+                  </span>
+                </h2>
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6">
+                  {group.rooms.map((room) => (
+                    <RoomCard
+                      key={room.id}
+                      room={room}
+                      periodNo={periodNo}
+                      reserveHref={reserveHref(room.id)}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </div>
       ) : (
         // Fixed, even columns: 教室 + 8 slots of 104px (982px from sm) fit the
