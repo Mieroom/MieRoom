@@ -79,6 +79,17 @@ export const KIND_LABEL: Record<RoomKind, string> = {
   FREE: "空き教室",
 };
 
+function groupByFloor(rooms: RoomRow[]): RoomRow[][] {
+  const floors = new Map<string, RoomRow[]>();
+  for (const room of rooms) {
+    const key = room.building ?? "";
+    const group = floors.get(key);
+    if (group) group.push(room);
+    else floors.set(key, [room]);
+  }
+  return [...floors.values()];
+}
+
 function RoomCard({
   room,
   periodNo,
@@ -297,14 +308,23 @@ export function RoomsView({
           }
         />
       ) : layout === "cards" ? (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
-          {rooms.map((room) => (
-            <RoomCard
-              key={room.id}
-              room={room}
-              periodNo={periodNo}
-              reserveHref={reserveHref(room.id)}
-            />
+        // One row per floor: a floor starts on a new line. A floor with more rooms than
+        // columns (narrow screens) wraps within its own block.
+        <div className="space-y-3">
+          {groupByFloor(rooms).map((floorRooms) => (
+            <div
+              key={floorRooms[0].building ?? ""}
+              className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6"
+            >
+              {floorRooms.map((room) => (
+                <RoomCard
+                  key={room.id}
+                  room={room}
+                  periodNo={periodNo}
+                  reserveHref={reserveHref(room.id)}
+                />
+              ))}
+            </div>
           ))}
         </div>
       ) : (
