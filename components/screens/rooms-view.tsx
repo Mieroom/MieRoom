@@ -73,6 +73,18 @@ function SlotStatusDetail({
   );
 }
 
+/** The rooms of each floor (棟・階), in the order the floors first appear (the list is sorted by room name). */
+function groupByFloor(rooms: RoomRow[]): { floor: string; rooms: RoomRow[] }[] {
+  const floors = new Map<string, RoomRow[]>();
+  for (const room of rooms) {
+    const floor = room.building ?? "";
+    const group = floors.get(floor);
+    if (group) group.push(room);
+    else floors.set(floor, [room]);
+  }
+  return [...floors].map(([floor, group]) => ({ floor, rooms: group }));
+}
+
 function RoomCard({
   room,
   periodNo,
@@ -255,14 +267,23 @@ export function RoomsView({
           }
         />
       ) : layout === "cards" ? (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
-          {rooms.map((room) => (
-            <RoomCard
-              key={room.id}
-              room={room}
-              periodNo={periodNo}
-              reserveHref={reserveHref(room.id)}
-            />
+        // One block per floor: a floor starts on a new line, and a floor with more rooms than
+        // columns (a narrow screen) wraps inside its own block.
+        <div className="space-y-3">
+          {groupByFloor(rooms).map((group) => (
+            <div
+              key={group.floor}
+              className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6"
+            >
+              {group.rooms.map((room) => (
+                <RoomCard
+                  key={room.id}
+                  room={room}
+                  periodNo={periodNo}
+                  reserveHref={reserveHref(room.id)}
+                />
+              ))}
+            </div>
           ))}
         </div>
       ) : (
