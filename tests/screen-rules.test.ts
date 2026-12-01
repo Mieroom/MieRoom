@@ -180,21 +180,16 @@ describe("空き教室の絞り込み (S04)", () => {
     filterRooms(rooms, filter).map((item) => item.name);
 
   it("空きだけ: 前半か後半が空きか仮予約あり", () => {
-    expect(
-      names({ periodNo: 1, onlyFree: true, kind: null, building: null }),
-    ).toEqual(["202", "602"]);
+    expect(names({ periodNo: 1, onlyFree: true })).toEqual(["202", "602"]);
   });
 
-  it("すべて・分類・フロア", () => {
-    expect(
-      names({ periodNo: 1, onlyFree: false, kind: null, building: null }),
-    ).toHaveLength(4);
-    expect(
-      names({ periodNo: 1, onlyFree: false, kind: "FREE", building: null }),
-    ).toEqual(["601", "602"]);
-    expect(
-      names({ periodNo: 1, onlyFree: false, kind: null, building: "2階" }),
-    ).toEqual(["201", "202"]);
+  it("すべて: 条件は時限と「空きだけ」だけ(分類・フロアの絞り込みはない。2026-12-01)", () => {
+    expect(names({ periodNo: 1, onlyFree: false })).toEqual([
+      "201",
+      "202",
+      "601",
+      "602",
+    ]);
   });
 
   it("状態の表示名", () => {
