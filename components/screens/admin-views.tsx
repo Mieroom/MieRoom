@@ -208,7 +208,6 @@ export function MastersView({
               <thead>
                 <tr>
                   <Th>クラス名</Th>
-                  <Th>ホームルーム教室</Th>
                   <Th>開始年度</Th>
                   <Th>状態</Th>
                   <Th>操作</Th>
@@ -220,7 +219,6 @@ export function MastersView({
                     <Td>
                       <strong>{row.name}</strong>
                     </Td>
-                    <Td>{row.homeRoom}</Td>
                     <Td>{row.startYear}</Td>
                     <Td>
                       <ActiveBadge active={row.active} />
