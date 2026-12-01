@@ -500,8 +500,6 @@ export function sampleFor(
       const periodNo =
         parsePeriodNo(one(params.period)) ?? defaultPeriodNo(minutes);
       const onlyFree = one(params.all) !== "1";
-      // Homerooms are not listed on the real screen (loadRoomRows), so the sample leaves them out too.
-      const listed = ROOMS.filter((item) => item.kind !== "HOMEROOM");
       return {
         menuId: "s04",
         element: (
@@ -511,7 +509,7 @@ export function sampleFor(
             periodNo={periodNo}
             onlyFree={onlyFree}
             layout={one(params.layout) === "table" ? "table" : "cards"}
-            rooms={filterRooms(listed, { periodNo, onlyFree })}
+            rooms={filterRooms(ROOMS, { periodNo, onlyFree })}
             undecidedClasses={["医療情報1年"]}
             canApply={checkApplicationDate(date, now, []).ok}
             basePath={base}

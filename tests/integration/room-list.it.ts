@@ -13,8 +13,9 @@ import { testDb, closeDatabase, resetDatabase } from "./support/db";
 import { ID, ROOM_FREE_NAME, USERS, seedBase } from "./support/fixtures";
 import type { TestRole } from "./support/fixtures";
 
-// 空き教室(S04)・予約の申請(S06)・代理入力(S12)の教室の一覧と、ホームルーム教室(T-RMS-007〜009)。
-// 2026-12-01 の決定(外部設計書 14-20): ホームルーム教室は、画面に出さない。判定・マスタ・API は、変えない。
+// 空き教室(S04)・予約の申請(S06)・代理入力(S12)の教室の一覧(T-RMS-007〜009)。
+// 2026-12-01 の決定(外部設計書 14-20): 画面から外すのは、「ホームルーム」という表示(教室の下の副題)と、
+// 「分類」「フロア」の絞り込みだけ。教室そのものは、ホームルーム教室も、ほかの教室と同じように出す。
 // 基準の「いま」は 2026-11-10(火)10:00 JST。期待値は、決めた内容(06-1 S04・S06、07 R4-1)から書いた。
 
 vi.mock("server-only", () => ({}));
@@ -30,7 +31,6 @@ vi.mock("@/lib/server/db", async () => {
 });
 
 import { POST as apply } from "@/app/(main)/reservations/apply/route";
-import { loadRoomList } from "@/lib/server/queries/common";
 import { loadRoomRows } from "@/lib/server/queries/lessons";
 
 const HOST = "mieroom.example";
@@ -54,11 +54,10 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-const names = async () =>
-  (await loadRoomRows(DATE, 2026)).rooms.map((room) => room.name);
+const loadRooms = async () => (await loadRoomRows(DATE, 2026)).rooms;
 
-describe("教室の一覧(S04・S06・S12)に、ホームルーム教室を出さない", () => {
-  it("T-RMS-007 ホームルーム教室は一覧に出ない。空き教室は出る。無効な教室は、これまでどおり出ない", async () => {
+describe("教室の一覧(S04・S06・S12)は、ホームルーム教室も出す", () => {
+  it("T-RMS-007 有効な教室は、ホームルーム教室も含めて、すべて一覧に出る。無効な教室は、これまでどおり出ない", async () => {
     await testDb().room.createMany({
       data: [
         { name: "予備室", kind: "FREE", building: "3階" },
@@ -66,15 +65,18 @@ describe("教室の一覧(S04・S06・S12)に、ホームルーム教室を出�
         { name: "102", kind: "HOMEROOM", building: "1階" },
       ],
     });
-    // 展示室と予備室だけ(ホームルーム 101・102 と、無効な旧教室は出ない)。並びは教室名の順
-    expect((await names()).sort()).toEqual(["予備室", ROOM_FREE_NAME].sort());
-    // どちらの教室にも、全枠の状態が付く
-    const rooms = (await loadRoomRows(DATE, 2026)).rooms;
-    expect(rooms.map((room) => room.kind)).toEqual(["FREE", "FREE"]);
-    expect(Object.keys(rooms[0].slots)).toHaveLength(8);
+    const rooms = await loadRooms();
+    // 展示室・予備室(空き教室)と、101・102(ホームルーム)。無効な旧教室は出ない
+    expect(rooms.map((room) => room.name).sort()).toEqual(
+      ["101", "102", "予備室", ROOM_FREE_NAME].sort(),
+    );
+    // どの教室にも、全枠の状態が付く
+    for (const room of rooms) {
+      expect(Object.keys(room.slots)).toHaveLength(8);
+    }
   });
 
-  it("T-RMS-008 ホームルーム教室にある授業・予約があっても、一覧には出ない。マスタなど、ほかの一覧には出る", async () => {
+  it("T-RMS-008 ホームルーム教室の授業は、ほかの教室と同じように「授業(クラス名)」と出る。ほかの教室は空きのまま", async () => {
     await testDb().lesson.create({
       data: {
         classId: ID.classA,
@@ -87,19 +89,18 @@ describe("教室の一覧(S04・S06・S12)に、ホームルーム教室を出�
         kind: "FIXED",
       },
     });
-    expect(await names()).toEqual([ROOM_FREE_NAME]);
-    // 教室を選ぶほかの画面(使用止め S13、予約の一覧 S11 の絞り込み、マスタ S21、機器 S25)は、変えない
-    expect((await loadRoomList()).map((room) => room.name).sort()).toEqual(
-      ["101", ROOM_FREE_NAME].sort(),
-    );
-    // 分類も、保存したまま(マスタの値は変わらない)
-    expect(
-      (await testDb().room.findUniqueOrThrow({ where: { id: ID.roomHome } }))
-        .kind,
-    ).toBe("HOMEROOM");
+    const rooms = await loadRooms();
+    const home = rooms.find((room) => room.name === "101");
+    const free = rooms.find((room) => room.name === ROOM_FREE_NAME);
+    const lesson = { kind: "lesson", className: "システム専攻1年" };
+    expect([home?.slots[1], home?.slots[2]]).toEqual([lesson, lesson]);
+    expect(home?.slots[3]).toEqual({ kind: "free" });
+    expect(free?.slots[1]).toEqual({ kind: "free" });
+    // 分類は、保存したまま(マスタの値は変わらない)
+    expect(home?.kind).toBe("HOMEROOM");
   });
 
-  it("T-RMS-009 画面に出なくても、ホームルーム教室への申請の API は、これまでどおり受け付ける(MI101)", async () => {
+  it("T-RMS-009 ホームルーム教室にも、申請できる(MI101)。画面の選択肢にあるので、API も受け付ける", async () => {
     const response = await apply(
       new NextRequest(`https://${HOST}/reservations/apply`, {
         method: "POST",
