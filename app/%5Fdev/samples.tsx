@@ -473,6 +473,7 @@ export function sampleFor(
             mode={mode}
             date={date}
             weekStart={weekStart}
+            display={one(params.show) === "calendar" ? "calendar" : "table"}
             today={today}
             minutes={minutes}
             days={dates.map((item) => dayOf(item, today))}

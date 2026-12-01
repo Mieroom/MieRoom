@@ -1,5 +1,6 @@
 import {
   TimetableView,
+  type TimetableDisplay,
   type TimetableMode,
 } from "@/components/screens/timetable-view";
 import {
@@ -46,6 +47,9 @@ export default async function TimetablePage({
   const mode: TimetableMode = one(params.view) === "day" ? "day" : "month";
   // 週の始まり。選んだ方はブラウザが覚えて、URL で送ってくる (week-start-memory.tsx)。
   const weekStart = parseWeekStart(one(params.start));
+  // Below xl the month is the table unless show=calendar is in the URL.
+  const display: TimetableDisplay =
+    one(params.show) === "calendar" ? "calendar" : "table";
 
   const [classes, teachers] = await Promise.all([
     listClassesForYear(fiscalYearOfDate(date)),
@@ -68,6 +72,7 @@ export default async function TimetablePage({
       mode={mode}
       date={date}
       weekStart={weekStart}
+      display={display}
       today={today}
       minutes={schoolMinutes(now)}
       days={days}
