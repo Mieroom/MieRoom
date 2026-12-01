@@ -204,9 +204,9 @@ export async function loadTimetableDays(
  * 授業, 予約済み, 仮予約あり. `undecidedClasses` are the classes whose timetable of that date
  * is 未定 (MW001). `now` decides which waiting requests have expired.
  *
- * Homerooms (分類 ホームルーム) are not listed: the screens do not show them (2026-12-01,
- * 外部設計書 14-20). Only the display changes: the checks that use them (MW203, the export
- * check, the import check) read the rooms elsewhere, and the application API still accepts them.
+ * Every active room is listed, homerooms included. What the screens leave out is the label
+ * 「ホームルーム」 (the subtitle under the name) and the 分類 / フロア filters (2026-12-01,
+ * 外部設計書 14-20).
  */
 export async function loadRoomRows(
   date: string,
@@ -216,7 +216,7 @@ export async function loadRoomRows(
   const db = getDb();
   const [rooms, lessons, classes, overlays] = await Promise.all([
     db.room.findMany({
-      where: { active: true, kind: { not: "HOMEROOM" } },
+      where: { active: true },
       select: { id: true, name: true, building: true, kind: true, note: true },
       orderBy: { name: "asc" },
     }),

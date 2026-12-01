@@ -110,6 +110,27 @@ describe("依頼者を文字で入れる", () => {
     });
   });
 
+  it("T-PRX-003 代理入力でも、用途が「その他」で備考がなければ ME111(項目は備考)。何も保存しない", async () => {
+    const response = await entry({
+      requesterName: "山田",
+      purpose: "その他",
+      note: "",
+    });
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as {
+      issues: { code: string; field: string }[];
+    };
+    expect(body.issues).toMatchObject([{ code: "ME111", field: "note" }]);
+    expect(await testDb().reservation.count()).toBe(0);
+    // 備考を入れれば、申請できる
+    const ok = await entry({
+      requesterName: "山田",
+      purpose: "その他",
+      note: "ゼミの準備",
+    });
+    expect(ok.status).toBe(200);
+  });
+
   it("T-PRX-002 空は ME501、21 文字は ME504。何も保存しない", async () => {
     for (const [value, code] of [
       ["  ", "ME501"],

@@ -46,6 +46,7 @@ export const FIELD: Record<ApplicationIssue["code"], IssueView["field"]> = {
   ME107: "purpose",
   ME108: "note",
   ME109: "room",
+  ME111: "note",
 };
 
 export type ApplyResult =

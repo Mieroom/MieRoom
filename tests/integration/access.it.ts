@@ -129,7 +129,10 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-/** 田村の位置を、教室「展示室」で検知されている状態にする。 */
+/**
+ * 田村の位置を、教室「展示室」で検知されている状態にする。「いま」(10:00)の 1 分前に更新した、
+ * 新しい位置にする: 3 分より長く確認できない位置は検知エリア外になる(14-23)ので、古くしない。
+ */
 const placeTamura = () =>
   db().location.create({
     data: {
@@ -137,8 +140,8 @@ const placeTamura = () =>
       roomId: ID.roomFree,
       status: "DETECTED",
       lastEventId: "00000000-0000-4000-8000-0000000000e1",
-      lastOccurredAt: new Date("2026-11-10T09:55:00+09:00"),
-      updatedAt: new Date("2026-11-10T09:55:00+09:00"),
+      lastOccurredAt: new Date("2026-11-10T09:59:00+09:00"),
+      updatedAt: new Date("2026-11-10T09:59:00+09:00"),
     },
   });
 const tamuraView = async () => {

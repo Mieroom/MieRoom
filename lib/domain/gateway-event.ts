@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isLocationExpired } from "./gateway-liveness";
 
 // 校内PCのゲートウェイから届く、教員位置のイベント (依頼文書「教員位置情報連携 API 要件定義メモ」
 // 版1.0, 2026-11-06)。位置の判定 (3回連続で確定、15秒で unknown、60秒で offline) はゲートウェイが
@@ -70,15 +71,20 @@ export type LocationView =
  * unknown (the beacon was lost for 15 seconds, not yet 60): the room. offline, or nothing
  * received yet, or a room that is gone: 検知エリア外. The relay is not sending (no 機器の同期 for
  * more than 3 minutes): 確認できません (we do not know, so we do not say the teacher is out).
+ * Otherwise, a detected or unknown position nobody has confirmed for more than 3 minutes (the relay
+ * says "still here" every minute, 14-23) is 検知エリア外 too.
  */
 export function teacherLocationView(input: {
   tagId: string | null;
   location: {
     status: "DETECTED" | "UNKNOWN" | "OFFLINE";
     roomName: string | null;
+    /** 最後に確認した時刻 (lastConfirmedAt)。 */
+    confirmedAt: Date;
   } | null;
   /** 中継が止まっている (最後の同期から 3 分より長い)。位置があっても、「確認できません」にする。 */
   gatewayStale?: boolean;
+  now: Date;
 }): LocationView {
   if (input.tagId === null) return { kind: "no-tag" };
   if (input.gatewayStale === true) return { kind: "unavailable" };
@@ -86,7 +92,8 @@ export function teacherLocationView(input: {
   if (
     location === null ||
     location.status === "OFFLINE" ||
-    location.roomName === null
+    location.roomName === null ||
+    isLocationExpired(location.confirmedAt, input.now)
   ) {
     return { kind: "out-of-area" };
   }

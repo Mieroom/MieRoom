@@ -1,7 +1,7 @@
 import "server-only";
 import type { ClosureItem } from "@/lib/domain/closures";
 import { teacherLocationView } from "@/lib/domain/gateway-event";
-import { isGatewayStale } from "@/lib/domain/gateway-liveness";
+import { isGatewayStale, lastConfirmedAt } from "@/lib/domain/gateway-liveness";
 import { ALL_FREE, type RoomRow } from "@/lib/domain/room-status";
 import { dateColumnToText, textToDateColumn } from "@/lib/domain/school-date";
 import type { TeacherRow } from "@/components/screens/teachers-view";
@@ -148,7 +148,12 @@ export async function loadTeacherDirectory(
         displayName: true,
         tagId: true,
         location: {
-          select: { status: true, room: { select: { name: true } } },
+          select: {
+            status: true,
+            updatedAt: true,
+            lastSeenAt: true,
+            room: { select: { name: true } },
+          },
         },
         subjectTeachers: {
           where: { class: inYear(year) },
@@ -192,9 +197,11 @@ export async function loadTeacherDirectory(
         ? {
             status: teacher.location.status,
             roomName: teacher.location.room?.name ?? null,
+            confirmedAt: lastConfirmedAt(teacher.location),
           }
         : null,
       gatewayStale,
+      now,
     }),
     assignments: teacher.subjectTeachers
       .map((item) => ({

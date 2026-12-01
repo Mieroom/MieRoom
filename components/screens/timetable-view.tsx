@@ -42,6 +42,9 @@ import { WeekStartMemory } from "./week-start-memory";
 /** month: what 時間割 opens with. day: one day in detail, opened from a date of the month. */
 export type TimetableMode = "day" | "month";
 
+/** The month below xl: the table (opens first) or the compact calendar. From xl it is the table. */
+export type TimetableDisplay = "table" | "calendar";
+
 const WEEKDAY_NAMES = weekdayHeaders("sun");
 
 function DayView({
@@ -173,20 +176,23 @@ function LessonLine({
   );
 }
 
-// Below xl (phones, tablets, and laptops where the sidebar leaves under 1000px) the month
-// is a compact calendar whose days open the day view. From xl it is the table laid out
-// like the paper timetable; the table is also what is printed.
+// The month is the table laid out like the paper timetable, at every width; below xl
+// (phones, tablets, and laptops where the sidebar leaves under 1000px) it scrolls
+// sideways with its first column kept in place. There the compact calendar, whose days
+// open the day view, can be chosen instead (display). The table is also what is printed.
 function MonthView({
   days,
   month,
   today,
   weekStart,
+  display,
   dayHref,
 }: {
   days: TimetableDay[];
   month: string;
   today: string;
   weekStart: WeekStart;
+  display: TimetableDisplay;
   dayHref: (date: string) => string;
 }) {
   // The page also loads the days of the first and last weeks that fall in the next
@@ -194,14 +200,22 @@ function MonthView({
   const inMonth = days.filter((day) => monthOf(day.date) === month);
   return (
     <>
-      <MonthCalendar
-        days={days}
-        month={month}
-        today={today}
-        weekStart={weekStart}
-        dayHref={dayHref}
-      />
-      <div className="hidden flex-col gap-3 xl:flex print:flex">
+      {display === "calendar" && (
+        <MonthCalendar
+          days={days}
+          month={month}
+          today={today}
+          weekStart={weekStart}
+          dayHref={dayHref}
+        />
+      )}
+      <div
+        className={
+          display === "calendar"
+            ? "hidden flex-col gap-3 xl:flex print:flex"
+            : "flex flex-col gap-3"
+        }
+      >
         {monthHalves(inMonth).map((band) => (
           <MonthBand
             key={band[0].date}
@@ -246,15 +260,17 @@ const MONTH_HEAD_CELL =
   "border-b border-l border-line px-0.5 py-1 text-center text-[11px] font-semibold";
 /** 日付 / 曜日 in the first column. */
 const MONTH_SIDE_HEAD =
-  "border-b border-line bg-[#f6f8fc] px-2.5 py-1 text-left text-[11px] font-semibold text-[#586579]";
+  "border-b border-line bg-[#f6f8fc] px-2.5 py-1 text-left text-[11px] font-semibold text-[#586579] max-xl:sticky max-xl:left-0 max-xl:z-10";
 const VERTICAL_TEXT =
   "inline-block [text-orientation:upright] [writing-mode:vertical-rl]";
 
 /**
  * Half a month as the paper timetable shows it: 日付 and 曜日 across the top, 1限〜4限
- * down the side, and in each cell the subject, room and teacher. Shown from xl only,
- * where the table (at least 900px) fits without scrolling sideways, so the first
- * column does not need to stay in place.
+ * down the side, and in each cell the subject, room and teacher. From xl the table
+ * (at least 900px) fits without scrolling sideways. Below xl each day column is 96px
+ * wide (a fixed-layout table is as wide as its columns, so it scrolls) and the first
+ * column stays in place. The widths are classes, not a style attribute: the CSP
+ * (proxy.ts) does not allow inline styles.
  */
 function MonthBand({
   days,
@@ -276,7 +292,10 @@ function MonthBand({
       <colgroup>
         <col className="w-[84px]" />
         {days.map((day) => (
-          <col key={day.date} className={isQuietWeekend(day) ? "w-7" : ""} />
+          <col
+            key={day.date}
+            className={isQuietWeekend(day) ? "w-7" : "max-xl:w-24 print:w-auto"}
+          />
         ))}
       </colgroup>
       <thead>
@@ -336,7 +355,7 @@ function MonthBand({
             {/* The last row has no bottom line: the box draws that edge. */}
             <th
               scope="row"
-              className={`bg-white px-2.5 py-1 text-left align-middle font-bold text-[#4a576c] ${
+              className={`bg-white px-2.5 py-1 text-left align-middle font-bold text-[#4a576c] max-xl:sticky max-xl:left-0 max-xl:z-10 ${
                 index < PERIODS.length - 1 ? "border-b border-line" : ""
               }`}
             >
@@ -601,6 +620,7 @@ export function TimetableView({
   mode,
   date,
   weekStart = "mon",
+  display = "table",
   today,
   minutes,
   days,
@@ -618,6 +638,8 @@ export function TimetableView({
   date: string;
   /** 週の始まり (the month calendar below xl). */
   weekStart?: WeekStart;
+  /** The month below xl: the table or the calendar. */
+  display?: TimetableDisplay;
   today: string;
   minutes: number;
   days: TimetableDay[];
@@ -638,19 +660,22 @@ export function TimetableView({
     teacher: selectedTeacherId,
   };
   const isDay = mode === "day";
-  // Sunday travels in every link while it is chosen. The switch itself always names
-  // its side (start=mon too), which is what WeekStartMemory remembers. The month is
-  // what opens by default, so only the day view names itself in the URL.
+  // Sunday travels in every link while it is chosen, and so does the calendar (show).
+  // The switch itself always names its side (start=mon too), which is what
+  // WeekStartMemory remembers. The month table is what opens by default, so only the
+  // day view names itself in the URL.
   const hrefFor = (next: {
     view?: TimetableMode;
     date?: string;
     start?: WeekStart;
+    display?: TimetableDisplay;
   }) =>
     withQuery(basePath, {
       ...scope,
       view: (next.view ?? mode) === "day" ? "day" : null,
       date: next.date ?? date,
       start: next.start ?? (weekStart === "sun" ? "sun" : null),
+      show: (next.display ?? display) === "calendar" ? "calendar" : null,
     });
   const month = monthOf(date);
   const previous = isDay ? addDays(date, -1) : `${addMonths(month, -1)}-01`;
@@ -748,9 +773,27 @@ export function TimetableView({
             <button type="submit">表示</button>
           </noscript>
         </Form>
-        {/* The month table from xl runs date by date, so 週の始まり only changes the
-            calendar below xl. */}
+        {/* From xl the month is always the table, so the choice of table or calendar,
+            and 週の始まり (which only the calendar uses), are for narrower screens. */}
         {!isDay && (
+          <div className={`${group} xl:hidden`}>
+            <Segmented
+              stretch
+              label="月の表示"
+              items={(
+                [
+                  ["table", "時間割表"],
+                  ["calendar", "カレンダー"],
+                ] as const
+              ).map(([next, label]) => ({
+                label,
+                href: hrefFor({ display: next }),
+                active: display === next,
+              }))}
+            />
+          </div>
+        )}
+        {!isDay && display === "calendar" && (
           <div className={`${group} xl:hidden`}>
             <Segmented
               stretch
@@ -804,6 +847,7 @@ export function TimetableView({
           month={month}
           today={today}
           weekStart={weekStart}
+          display={display}
           dayHref={(day) => hrefFor({ view: "day", date: day })}
         />
       )}

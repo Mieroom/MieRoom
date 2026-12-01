@@ -8,6 +8,8 @@ import { normalizeEspMac } from "./device";
 export const MAX_SYNC_BYTES = 16 * 1024;
 /** 1 回に送れる機器の数。 */
 export const MAX_SYNC_DEVICES = 100;
+/** 1 回に送れる「いま教室にいる先生」の数。 */
+export const MAX_SYNC_PRESENT = 200;
 
 const espMac = z
   .string()
@@ -24,6 +26,9 @@ const espMac = z
 /**
  * 機器ごとに、直近の 1 件だけを送る。seenAt は、親機の行を受け取った時刻。
  * 同じ機器が 2 回あれば、新しいほうを使う (サーバー側でまとめる)。
+ * present は、いま教室にいる (detected か unknown で、教室が決まっている) 先生の一覧 (14-23)。
+ * 位置は、変わったときだけ届くので、これで「まだいる」と知らせる。状態は載せない: 教室が合えば足りる。
+ * 任意: 付けない中継 (古い版) の同期も、これまでどおり受ける。
  * 数は数、文字は文字として受ける。知らない項目は、受け付けない。
  */
 export const deviceSyncSchema = z.strictObject({
@@ -36,6 +41,16 @@ export const deviceSyncSchema = z.strictObject({
       }),
     )
     .max(MAX_SYNC_DEVICES),
+  present: z
+    .array(
+      z.strictObject({
+        // ビーコンの minor は 16 ビット (位置のイベントと同じ)。
+        minor: z.number().int().min(0).max(65535),
+        roomId: z.string().min(1).max(64),
+      }),
+    )
+    .max(MAX_SYNC_PRESENT)
+    .optional(),
 });
 
 export type DeviceSync = z.infer<typeof deviceSyncSchema>;

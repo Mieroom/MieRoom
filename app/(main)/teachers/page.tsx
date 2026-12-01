@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { TeachersView } from "@/components/screens/teachers-view";
+import { AutoRefresh } from "@/components/ui/auto-refresh";
+import { AUTO_REFRESH_MS } from "@/lib/domain/auto-refresh";
 import { canPlayMiniGame, opensMiniGame } from "@/lib/domain/mini-game";
 import { fiscalYearOfDate, schoolToday } from "@/lib/domain/school-date";
 import { loadTeacherDirectory } from "@/lib/server/queries/common";
@@ -22,10 +24,13 @@ export default async function TeachersPage({
     query,
   );
   return (
-    <TeachersView
-      teachers={teachers}
-      query={query}
-      miniGame={canPlayMiniGame(user.role)}
-    />
+    <>
+      <AutoRefresh intervalMs={AUTO_REFRESH_MS.teachers} />
+      <TeachersView
+        teachers={teachers}
+        query={query}
+        miniGame={canPlayMiniGame(user.role)}
+      />
+    </>
   );
 }

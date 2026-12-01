@@ -62,11 +62,9 @@ function LocationBox({ location }: { location: TeacherLocation }) {
         </strong>
         <p className="mt-0.5 text-[11px] text-[#586579]">{note}</p>
       </div>
-      <Icon
-        name={isRoom ? "pin" : "info"}
-        size={23}
-        className={isRoom ? "text-navy" : "text-[#586579]"}
-      />
+      {/* マークは、教室が出ているときのピンだけ。それ以外(検知エリア外・確認できません・位置情報なし)
+          は、文字だけにする (2026-12-01)。 */}
+      {isRoom && <Icon name="pin" size={23} className="text-navy" />}
     </div>
   );
 }
