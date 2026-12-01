@@ -8,7 +8,7 @@ import { defineCases } from "./schema";
 // 2026-12-01 に、先生ごとの「まだいる」と期限(14-23)を足した: 同じ同期に、いま教室にいる先生の一覧(present)
 // を載せ、3 分より長く確認できない detected・unknown を、検知エリア外にする(中継がなくても、疑似の行は
 // 3 分で検知エリア外)。T-GWL-010〜012 の期待値は、この規則に合わせて直した。新しい規則に関わるケースは、
-// 外部設計書への反映(07 R7-2、09 IF03、11 E17)が済むまで「条件付き」にしてある。
+// 外部設計書への反映(2026-12-01: 07 R7-2・R7-7、09 IF03、11 E17、06-1 S05、14-23)が済んだので、すべて「確定」。
 // 基準の「いま」は 2026-11-10(火)10:00 JST。
 const REFS = ["外部設計書 14-17 #19(中継の生存)", "09 IF03(機器の同期)"];
 const REFS_EXPIRY = [
@@ -73,7 +73,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
     input: "先生一覧(S05)を、「いま」と、24 時間後の「いま」で読む",
     expected:
       "「いま」は、田村は「展示室」。24 時間後は「検知エリア外」(確認できません、にはならない)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -89,7 +89,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
       "先生一覧(S05)を、10:01、10:03:00.000、10:03:00.001、11:00 の「いま」で読む",
     expected:
       "10:01 と 10:03:00.000 は「展示室」。10:03:00.001 と 11:00 は「確認できません」(検知エリア外、とは言わない)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -105,7 +105,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
       "10:10 の先生一覧を読む。10:10 に、田村を載せた同期を受けて、もう一度読む",
     expected:
       "1 回目は「確認できません」、2 回目は「展示室」。位置の行は、状態も教室も、最初のまま(表示のときに計算しただけ)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -174,7 +174,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
       "10:00 に、田村(minor 12、roomId 304)を載せた同期を送る。10:01 にもう一度送る",
     expected:
       "どちらも 200。最後に確認した時刻は、10:00、そのあと 10:01(サーバーの時刻)。位置の行の、教室・状態・最後のイベント・発生時刻・更新日時は、最初のまま",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -190,7 +190,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
       "先生一覧(S05)を、10:00、10:02:30.000、10:02:30.001、11:00 の「いま」で読む",
     expected:
       "10:00 と 10:02:30.000 は「展示室」。10:02:30.001 と 11:00 は「検知エリア外」(確認できません、ではない)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -205,7 +205,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
       "10:01、10:02、…、10:10 に、田村を載せた同期を送る。10:10:30 に、先生一覧を読む",
     expected:
       "田村は「展示室」(検知エリア外にも、確認できません、にもならない)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -220,7 +220,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
       "10:01、10:02、…、10:10 に、先生の一覧が空の同期を送る。10:10:30 に、先生一覧を読む",
     expected:
       "田村は「検知エリア外」(中継は生きているので、確認できません、ではない)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -236,7 +236,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
       "(304 でなく)305 の田村、登録のない minor 99、登録のない受信機 999、位置のない山田を載せた同期を送る。次に、田村を無効にして、304 の田村を送る。次に、田村を offline にして送る。最後に、detected に戻して送る",
     expected:
       "すべて 200。最後の 1 回以外は、田村の最後に確認した時刻は空のまま。位置の行は 1 件のまま(山田の行は作らない)。最後の 1 回で、時刻が残る",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -250,7 +250,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
     input:
       "「いま」が 10:05 のときに、田村を載せた同期を送る。そのあと、「いま」が 10:02 の同期を送る",
     expected: "どちらも 200。最後に確認した時刻は、10:05 のまま",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -266,7 +266,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
       'minor が文字("12")、roomId が空、minor が -1、minor が 65536、知らない項目(status)つき、201 件、一覧でなく文字、の同期を送る。違う鍵で正しい同期を送る。受け口を無効にして送る',
     expected:
       "400(7 回)、401、403。田村の最後に確認した時刻は空のまま。中継の状態の行は 0 件のまま",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -280,7 +280,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
       "田村が「展示室」に検知されている(30 秒前に更新)。10:00 に、先生の一覧が空の同期を受けた",
     input: "10:10 の先生一覧を読む",
     expected: "田村は「確認できません」(検知エリア外、ではない)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -295,7 +295,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
       "同期なしで、10:02:30.000 と 10:02:30.001 に読む。そのあと、10:02 に田村を載せた同期を送り、10:05:00.000 に読む",
     expected:
       "10:02:30.000 は「展示室」、10:02:30.001 は「検知エリア外」。10:05:00.000 は「展示室」",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -309,7 +309,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
     input:
       "田村を載せた同期を送り、10:00 に先生一覧を読む。田村のタグを外して、11:00 に読む",
     expected: "10:00 は「検知エリア外」。タグを外したあとは「位置情報なし」",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {
@@ -323,7 +323,7 @@ export const GATEWAY_LIVENESS_CASES = defineCases([
     input: "田村を載せた同期を 1 回送る",
     expected:
       'ログは 1 行。present が 1、refreshed が 1。minor、roomId、"304"、鍵を含まない',
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
 ]);
