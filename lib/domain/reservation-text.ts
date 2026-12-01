@@ -48,6 +48,8 @@ export function applicationMessage(
       return MESSAGES.ME108;
     case "ME109":
       return MESSAGES.ME109;
+    case "ME111":
+      return MESSAGES.ME111;
   }
 }
 

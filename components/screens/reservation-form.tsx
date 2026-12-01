@@ -13,7 +13,11 @@ import {
   textareaClass,
 } from "@/components/ui/form";
 import { Callout, Card } from "@/components/ui/parts";
-import { PURPOSES, NOTE_MAX_LENGTH } from "@/lib/domain/reservation-core";
+import {
+  PURPOSES,
+  NOTE_MAX_LENGTH,
+  OTHER_PURPOSE,
+} from "@/lib/domain/reservation-core";
 import { SLOTS, type PeriodNo, type SlotNo } from "@/lib/domain/periods";
 import type { SlotStatus } from "@/lib/domain/room-status";
 import { MESSAGES, SYSTEM_ERROR_MESSAGE } from "@/lib/messages";
@@ -293,7 +297,12 @@ export function ReservationForm({
           <Field
             label="備考"
             full
-            help={`${NOTE_MAX_LENGTH}文字まで`}
+            required={purpose === OTHER_PURPOSE}
+            help={
+              purpose === OTHER_PURPOSE
+                ? `用途が「その他」のときは、入力してください(${NOTE_MAX_LENGTH}文字まで)`
+                : `${NOTE_MAX_LENGTH}文字まで`
+            }
             error={errorOf("note")}
           >
             <textarea

@@ -225,6 +225,53 @@ describe("申請(R4-2〜R4-5)", () => {
     ).toEqual(["ME108"]);
   });
 
+  it("T-RSV-019 用途が「その他」で備考がない(空・空白だけ)と ME111。何も保存しない", async () => {
+    for (const note of ["", "  　 "]) {
+      expect(
+        await codes(
+          await book({
+            date: "2026-11-16",
+            slots: [1],
+            purpose: "その他",
+            note,
+          }),
+        ),
+      ).toEqual(["ME111"]);
+    }
+    expect(await testDb().reservation.count()).toBe(0);
+  });
+
+  it("T-RSV-020 用途が「その他」でも、備考があれば申請できる(MI101)", async () => {
+    const response = await book({
+      date: "2026-11-16",
+      slots: [1],
+      purpose: "その他",
+      note: "ゼミの準備",
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ notice: "MI101" });
+    expect(await testDb().reservation.findFirstOrThrow()).toMatchObject({
+      purpose: "その他",
+      note: "ゼミの準備",
+    });
+  });
+
+  it("T-RSV-021 用途が「自習」「就活」なら、備考がなくても申請できる", async () => {
+    for (const [purpose, slots] of [
+      ["自習", [1]],
+      ["就活", [3]],
+    ] as const) {
+      const response = await book({
+        date: "2026-11-16",
+        slots: [...slots],
+        purpose,
+        note: "",
+      });
+      expect([purpose, response.status]).toEqual([purpose, 200]);
+    }
+    expect(await testDb().reservation.count()).toBe(2);
+  });
+
   it("T-RSV-015 無効な教室は ME109", async () => {
     await testDb().room.update({
       where: { id: ID.roomFree },

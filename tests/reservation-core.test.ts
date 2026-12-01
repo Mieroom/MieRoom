@@ -279,8 +279,9 @@ describe("申請の確認 (R4-2〜R4-5)", () => {
   it("用途は3つのどれか(ME107)", () => {
     expect(codes({ purpose: "" })).toEqual(["ME107"]);
     expect(codes({ purpose: "遊び" })).toEqual(["ME107"]);
+    // 「その他」は、備考が必須なので、備考を付ける(ME111)
     for (const purpose of ["自習", "就活", "その他"]) {
-      expect(codes({ purpose })).toEqual([]);
+      expect(codes({ purpose, note: "備考あり" })).toEqual([]);
     }
   });
 
@@ -291,6 +292,18 @@ describe("申請の確認 (R4-2〜R4-5)", () => {
     // 絵文字も1文字
     expect(characterCount("😀".repeat(100))).toBe(100);
     expect(codes({ note: "😀".repeat(100) })).toEqual([]);
+  });
+
+  it("用途が「その他」のときは、備考が必須。空白だけ(全角も)は、空と同じ(ME111)", () => {
+    expect(codes({ purpose: "その他", note: "" })).toEqual(["ME111"]);
+    expect(codes({ purpose: "その他", note: "  　 " })).toEqual(["ME111"]);
+    expect(codes({ purpose: "その他", note: "ゼミの準備" })).toEqual([]);
+    // 自習・就活は、備考がなくてよい
+    for (const purpose of ["自習", "就活"]) {
+      expect(codes({ purpose, note: "" })).toEqual([]);
+    }
+    // 用途が空(選んでいない)のときは、ME107 だけ(ME111 は出さない)
+    expect(codes({ purpose: "", note: "" })).toEqual(["ME107"]);
   });
 
   it("無効な教室は ME109", () => {
@@ -332,6 +345,9 @@ describe("申請の文言 (10章)", () => {
     );
     expect(applicationMessage({ code: "ME108" }, context)).toBe(
       "備考は100文字までです。",
+    );
+    expect(applicationMessage({ code: "ME111" }, context)).toBe(
+      "用途が「その他」のときは、備考を入力してください。",
     );
   });
 });

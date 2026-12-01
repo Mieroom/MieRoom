@@ -109,6 +109,21 @@ describe("createReservation", () => {
     expect(result.issues[1].message).toBe(MESSAGES.ME107);
   });
 
+  it("用途が「その他」で備考がなければ、何も書かずに、備考の項目に ME111 を返す", async () => {
+    const result = await createReservation(
+      USER,
+      { ...valid, purpose: "その他", note: " " },
+      NOW,
+    );
+    expect(db.reservation.create).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ kind: "invalid" });
+    if (result.kind !== "invalid") return;
+    expect(result.issues.map((i) => [i.code, i.field])).toEqual([
+      ["ME111", "note"],
+    ]);
+    expect(result.issues[0].message).toBe(MESSAGES.ME111);
+  });
+
   it("締め切り・30日・過去を、サーバーの時刻で確かめる", async () => {
     const late = await createReservation(
       USER,
