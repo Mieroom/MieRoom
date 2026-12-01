@@ -362,7 +362,7 @@ describe("紐づけ(S22)", () => {
     expect(await db().subjectRoom.count()).toBe(0);
   });
 
-  it("T-LNK-003b 存在しない教科・講師・教室も、追加されない(エラーの応答)", async () => {
+  it("T-LNK-003b 存在しない教科・講師・教室を選ぶと、400 と ME706。追加されない", async () => {
     await giveSubject();
     const results = [
       await addLink("subjects", { subjectId: MISSING_ID }),
@@ -373,16 +373,19 @@ describe("紐づけ(S22)", () => {
       await addLink("rooms", { subjectId: SUBJECT.prog, roomId: MISSING_ID }),
       await addLink("teachers", { subjectId: SUBJECT.prog, teacherId: "" }),
     ];
+    // 選んだものが、存在しない・形が違う → 400(14-19 #3)。ME706
     for (const result of results) {
-      expect(result.status).toBeGreaterThanOrEqual(400);
-      expect(result.status).toBeLessThan(500);
+      expect([result.status, result.body.message]).toEqual([
+        400,
+        MESSAGES.ME706,
+      ]);
     }
     expect(await db().classSubject.count()).toBe(1);
     expect(await db().subjectTeacher.count()).toBe(0);
     expect(await db().subjectRoom.count()).toBe(0);
   });
 
-  it("T-LNK-003c そのクラスの教科でない教科は、教科の講師・教室に選べない(追加されない)", async () => {
+  it("T-LNK-003c そのクラスの教科でない教科は、教科の講師・教室に選べない(400 と ME706)", async () => {
     // math は、クラスの教科にしていない
     const teacher = await addLink("teachers", {
       subjectId: SUBJECT.math,
@@ -392,15 +395,18 @@ describe("紐づけ(S22)", () => {
       subjectId: SUBJECT.math,
       roomId: "none",
     });
+    // クラスの教科にない教科は、選べないもの → 400(14-19 #3)。ME706
     for (const result of [teacher, room]) {
-      expect(result.status).toBeGreaterThanOrEqual(400);
-      expect(result.status).toBeLessThan(500);
+      expect([result.status, result.body.message]).toEqual([
+        400,
+        MESSAGES.ME706,
+      ]);
     }
     expect(await db().subjectTeacher.count()).toBe(0);
     expect(await db().subjectRoom.count()).toBe(0);
   });
 
-  it("T-LNK-003d 今年度に存在しない・無効なクラスには、追加されない", async () => {
+  it("T-LNK-003d 今年度に存在しない・無効なクラスには、追加されない(404 と ME902)", async () => {
     const targets = [CLASS.ended, CLASS.future, CLASS.inactive, MISSING_ID];
     for (const classId of targets) {
       const result = await addLink(
@@ -408,9 +414,11 @@ describe("紐づけ(S22)", () => {
         { subjectId: SUBJECT.prog },
         classId,
       );
-      expect([classId, result.status >= 400 && result.status < 500]).toEqual([
+      // 操作の対象に指したクラスが、(今年度に存在する、有効な)範囲にない → 404 と ME902(14-19 #3)
+      expect([classId, result.status, result.body.message]).toEqual([
         classId,
-        true,
+        404,
+        MESSAGES.ME902,
       ]);
     }
     expect(await db().classSubject.count()).toBe(0);

@@ -4,7 +4,7 @@ import {
   APPLICATION_WINDOW_DAYS,
   checkApplicationDate,
 } from "@/lib/domain/reservation-rules";
-import { filterRooms, type RoomKind } from "@/lib/domain/room-status";
+import { filterRooms } from "@/lib/domain/room-status";
 import {
   addDays,
   fiscalYearOfDate,
@@ -33,11 +33,6 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
       : today;
   const periodNo =
     parsePeriodNo(one(params.period)) ?? defaultPeriodNo(schoolMinutes(now));
-  const requestedKind = one(params.kind);
-  const kind: RoomKind | null =
-    requestedKind === "HOMEROOM" || requestedKind === "FREE"
-      ? requestedKind
-      : null;
   const onlyFree = one(params.all) !== "1";
 
   const [{ rooms, undecidedClasses }, closures] = await Promise.all([
@@ -45,11 +40,6 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
     // Far enough back to step over the summer holidays when looking for 営業日.
     listSchoolClosures(addDays(date, -60), date),
   ]);
-  const buildings = [
-    ...new Set(rooms.flatMap((room) => (room.building ? [room.building] : []))),
-  ];
-  const requestedBuilding = one(params.building);
-  const building = buildings.find((item) => item === requestedBuilding) ?? null;
 
   return (
     <RoomsView
@@ -57,11 +47,8 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
       today={today}
       periodNo={periodNo}
       onlyFree={onlyFree}
-      kind={kind}
-      building={building}
       layout={one(params.layout) === "table" ? "table" : "cards"}
-      rooms={filterRooms(rooms, { periodNo, onlyFree, kind, building })}
-      buildings={buildings}
+      rooms={filterRooms(rooms, { periodNo, onlyFree })}
       undecidedClasses={undecidedClasses}
       canApply={checkApplicationDate(date, now, closures).ok}
     />

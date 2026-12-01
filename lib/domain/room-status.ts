@@ -46,11 +46,11 @@ export function slotStatusLabel(status: SlotStatus): string {
   }
 }
 
+// S04 filters: the period and 「空きだけ」 only. (The 分類 and フロア filters were removed on
+// 2026-12-01; homerooms are left out of the list itself, in loadRoomRows. 14-20.)
 export type RoomFilter = {
   periodNo: PeriodNo;
   onlyFree: boolean;
-  kind: RoomKind | null;
-  building: string | null;
 };
 
 function isOpen(status: SlotStatus): boolean {
@@ -64,8 +64,6 @@ export function filterRooms(
 ): RoomRow[] {
   const [first, second] = slotsOfPeriod(filter.periodNo);
   return rooms.filter((room) => {
-    if (filter.kind && room.kind !== filter.kind) return false;
-    if (filter.building && room.building !== filter.building) return false;
     if (!filter.onlyFree) return true;
     return isOpen(room.slots[first.no]) || isOpen(room.slots[second.no]);
   });

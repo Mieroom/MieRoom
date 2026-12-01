@@ -91,7 +91,7 @@ function RoomCard({
   const [first, second] = slotsOfPeriod(periodNo);
   return (
     <Card className="flex flex-col p-4">
-      <div className="flex items-center justify-between gap-1.5">
+      <div className="mb-3 flex items-center justify-between gap-1.5">
         <span className="min-w-0 text-[23px] font-bold tracking-tight">
           {room.name}
         </span>
@@ -100,9 +100,6 @@ function RoomCard({
             {room.building}
           </span>
         )}
-      </div>
-      <div className="mb-3 mt-0.5 text-[11px] text-muted">
-        {room.note ?? KIND_LABEL[room.kind]}
       </div>
       {/* flex-1: the reserve buttons line up at the bottom of a row of cards. */}
       <div className="flex-1">
@@ -133,11 +130,8 @@ export function RoomsView({
   today,
   periodNo,
   onlyFree,
-  kind,
-  building,
   layout,
   rooms,
-  buildings,
   undecidedClasses,
   canApply,
   basePath = "/rooms",
@@ -146,11 +140,8 @@ export function RoomsView({
   today: string;
   periodNo: PeriodNo;
   onlyFree: boolean;
-  kind: RoomKind | null;
-  building: string | null;
   layout: "cards" | "table";
   rooms: RoomRow[];
-  buildings: string[];
   undecidedClasses: string[];
   /** 申請できる日 (R4-2, R4-3): the reserve button is offered only then. */
   canApply: boolean;
@@ -159,8 +150,6 @@ export function RoomsView({
   const state = {
     date,
     period: periodNo,
-    kind,
-    building,
     all: onlyFree ? null : 1,
     layout: layout === "table" ? "table" : null,
   };
@@ -225,31 +214,6 @@ export function RoomsView({
             {PERIODS.map((period) => (
               <option key={period.no} value={period.no}>
                 {period.label} {period.start}-{period.end}
-              </option>
-            ))}
-          </AutoSubmitSelect>
-          <AutoSubmitSelect
-            key={`kind-${kind ?? ""}`}
-            name="kind"
-            defaultValue={kind ?? ""}
-            aria-label="分類"
-            className={`${filterSelectClass} w-full lg:w-auto`}
-          >
-            <option value="">すべての分類</option>
-            <option value="HOMEROOM">ホームルーム</option>
-            <option value="FREE">空き教室</option>
-          </AutoSubmitSelect>
-          <AutoSubmitSelect
-            key={`building-${building ?? ""}`}
-            name="building"
-            defaultValue={building ?? ""}
-            aria-label="フロア"
-            className={`${filterSelectClass} w-full lg:w-auto`}
-          >
-            <option value="">すべてのフロア</option>
-            {buildings.map((item) => (
-              <option key={item} value={item}>
-                {item}
               </option>
             ))}
           </AutoSubmitSelect>
@@ -341,11 +305,7 @@ export function RoomsView({
                 <tr key={room.id}>
                   <Td stickyLeft className="whitespace-normal">
                     <strong>{room.name}</strong>
-                    <SubText>
-                      {[room.building, room.note ?? KIND_LABEL[room.kind]]
-                        .filter(Boolean)
-                        .join("・")}
-                    </SubText>
+                    {room.building && <SubText>{room.building}</SubText>}
                   </Td>
                   {SLOTS.map((slot) => (
                     <Td

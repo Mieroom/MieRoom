@@ -499,15 +499,9 @@ export function sampleFor(
       const date = isSchoolDate(requestedDate) ? requestedDate : today;
       const periodNo =
         parsePeriodNo(one(params.period)) ?? defaultPeriodNo(minutes);
-      const requestedKind = one(params.kind);
-      const kind: RoomKind | null =
-        requestedKind === "HOMEROOM" || requestedKind === "FREE"
-          ? requestedKind
-          : null;
       const onlyFree = one(params.all) !== "1";
-      const buildings = [...new Set(ROOMS.map((item) => item.building ?? ""))];
-      const building =
-        buildings.find((item) => item === one(params.building)) ?? null;
+      // Homerooms are not listed on the real screen (loadRoomRows), so the sample leaves them out too.
+      const listed = ROOMS.filter((item) => item.kind !== "HOMEROOM");
       return {
         menuId: "s04",
         element: (
@@ -516,11 +510,8 @@ export function sampleFor(
             today={today}
             periodNo={periodNo}
             onlyFree={onlyFree}
-            kind={kind}
-            building={building}
             layout={one(params.layout) === "table" ? "table" : "cards"}
-            rooms={filterRooms(ROOMS, { periodNo, onlyFree, kind, building })}
-            buildings={buildings}
+            rooms={filterRooms(listed, { periodNo, onlyFree })}
             undecidedClasses={["医療情報1年"]}
             canApply={checkApplicationDate(date, now, []).ok}
             basePath={base}
