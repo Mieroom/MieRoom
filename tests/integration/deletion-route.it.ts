@@ -247,7 +247,7 @@ describe("削除できる条件と、削除の動き", () => {
     expect([result.status, result.body.notice]).toEqual([200, "MI503"]);
   });
 
-  it("T-DEL-012 種類・ID・本文が正しくないときは、削除しない(エラーの応答。500 ではない)", async () => {
+  it("T-DEL-012 種類・ID が正しくない・対象がないときは 404 と ME902。本文が JSON でないときは 400。削除しない", async () => {
     await makeOldOnes();
     for (const [kind, id] of [
       ["unknown", OLD.room],
@@ -257,9 +257,12 @@ describe("削除できる条件と、削除の動き", () => {
       ["rooms", MISSING_ID],
       [["rooms"], OLD.room],
     ] as const) {
+      // 種類・ID の形が違う、または、存在しない対象 → 404 と ME902(14-19 #3。500 ではない)
       const result = await remove(kind, id, "旧教室");
-      expect(result.status).toBeGreaterThanOrEqual(400);
-      expect(result.status).toBeLessThan(500);
+      expect([result.status, result.body.message]).toEqual([
+        404,
+        MESSAGES.ME902,
+      ]);
     }
     expect(await exists("rooms", OLD.room)).toBe(true);
     // 本文が JSON でない
