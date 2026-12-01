@@ -26,7 +26,6 @@ import {
 } from "@/lib/domain/periods";
 import {
   slotStatusLabel,
-  type RoomKind,
   type RoomRow,
   type SlotStatus,
 } from "@/lib/domain/room-status";
@@ -73,11 +72,6 @@ function SlotStatusDetail({
     </span>
   );
 }
-
-export const KIND_LABEL: Record<RoomKind, string> = {
-  HOMEROOM: "ホームルーム",
-  FREE: "空き教室",
-};
 
 function RoomCard({
   room,

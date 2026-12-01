@@ -46,7 +46,6 @@ import type { RoomKind } from "@/lib/domain/room-status";
 import { schoolDateTimeText } from "@/lib/domain/school-date";
 import { MESSAGES } from "@/lib/messages";
 import { withQuery } from "@/lib/url";
-import { KIND_LABEL } from "./rooms-view";
 
 // 時間割管理者の画面 (外部設計書 06-3).
 
@@ -211,7 +210,6 @@ export function MastersView({
                   <Th>クラス名</Th>
                   <Th>ホームルーム教室</Th>
                   <Th>開始年度</Th>
-                  <Th>終了年度</Th>
                   <Th>状態</Th>
                   <Th>操作</Th>
                 </tr>
@@ -224,7 +222,6 @@ export function MastersView({
                     </Td>
                     <Td>{row.homeRoom}</Td>
                     <Td>{row.startYear}</Td>
-                    <Td>{row.endYear ?? "(続く)"}</Td>
                     <Td>
                       <ActiveBadge active={row.active} />
                     </Td>
@@ -356,7 +353,6 @@ export function MastersView({
                 <tr>
                   <Th>教室名</Th>
                   <Th>棟・階</Th>
-                  <Th>分類</Th>
                   <Th>備考</Th>
                   <Th>受信機ID</Th>
                   <Th>状態</Th>
@@ -370,7 +366,6 @@ export function MastersView({
                       <strong>{row.name}</strong>
                     </Td>
                     <Td>{row.building ?? "—"}</Td>
-                    <Td>{KIND_LABEL[row.kind]}</Td>
                     <Td>{row.note ?? "—"}</Td>
                     <Td>{row.receivers.join("、") || "—"}</Td>
                     <Td>
