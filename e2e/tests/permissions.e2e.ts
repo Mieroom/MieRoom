@@ -36,7 +36,7 @@ const SCREENS: { href: string; label: string; minRole: Role }[] = [
 
 const MENU = (page: Page) => page.getByLabel("メインメニュー").first();
 
-test("未ログインで、どの画面を開いても、ログイン画面へ移る(移動先の画面を覚えている)", async ({
+test("T-SC-010 未ログインで、どの画面を開いても、ログイン画面へ移る(移動先の画面を覚えている)", async ({
   page,
 }) => {
   for (const screen of SCREENS) {
@@ -57,7 +57,7 @@ for (const [role, label] of ROLES) {
   test.describe(label, () => {
     test.use({ storageState: `e2e/.auth/${role}.json` });
 
-    test(`${label}: 権限のある画面は開き、ない画面は S90(権限がありません)になる`, async ({
+    test(`T-SC-010 ${label}: 権限のある画面は開き、ない画面は S90(権限がありません)になる`, async ({
       page,
     }) => {
       for (const screen of SCREENS) {
@@ -83,7 +83,7 @@ for (const [role, label] of ROLES) {
       }
     });
 
-    test(`${label}: メニューには、権限のある項目だけが出る`, async ({
+    test(`T-SC-010 ${label}: メニューには、権限のある項目だけが出る`, async ({
       page,
     }) => {
       await page.goto("/");

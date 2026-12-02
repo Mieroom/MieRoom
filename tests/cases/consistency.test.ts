@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { ALL_CASES } from "./index";
 import type { TestCase } from "./schema";
 
-// 台帳(tests/cases/*.cases.ts)と、結合テスト(tests/integration/*.it.ts)が、ずれていないか。
+// 台帳(tests/cases/*.cases.ts)と、結合テスト(tests/integration/*.it.ts)・画面を通すテスト(e2e/tests/*.e2e.ts)が、
+// ずれていないか。結合テストは「結合」、画面を通すテストは「総合」のケースと、ID で結ぶ。
 // 台帳に書いたのにテストがない、テストを足したのに台帳にない、を、CI の `npm test` で止める。
 //
 // 拾い方(制限): テスト名の先頭の ID は `it("T-APR-001 …")` の形から、ループで作る名前は
@@ -14,6 +15,9 @@ import type { TestCase } from "./schema";
 
 const CASES: readonly TestCase[] = ALL_CASES;
 const INTEGRATION_DIR = path.join(process.cwd(), "tests", "integration");
+const E2E_DIR = path.join(process.cwd(), "e2e", "tests");
+/** 画面を通すテストで、ID をつけなくてよいファイル(仕組みの確認。台帳に載せない)。 */
+const E2E_WITHOUT_ID = new Set(["smoke.e2e.ts"]);
 
 const ID = "T-[A-Z]+-\\d{3}[a-z]?";
 const FROM_TEST_NAME = new RegExp(
@@ -40,6 +44,31 @@ function markedTests(): { fn: string; id: string; issue: number }[] {
   return found;
 }
 
+/** 画面を通すテスト: test("T-SC-001 …") の形。describe の名前は見ない(各テストが、自分の ID を持つ)。 */
+const E2E_TEST = /\btest\(\s*[`"']([^`"'$]*)/g;
+
+function e2eTitles(): { file: string; title: string }[] {
+  const found: { file: string; title: string }[] = [];
+  for (const name of readdirSync(E2E_DIR)) {
+    if (!name.endsWith(".e2e.ts")) continue;
+    const source = readFileSync(path.join(E2E_DIR, name), "utf8");
+    for (const match of source.matchAll(E2E_TEST)) {
+      found.push({ file: name, title: match[1] });
+    }
+  }
+  return found;
+}
+
+function idsInE2eTests(): Set<string> {
+  const ids = new Set<string>();
+  const start = new RegExp(`^(${ID})(?![\\w])`);
+  for (const { title } of e2eTitles()) {
+    const match = start.exec(title);
+    if (match) ids.add(match[1]);
+  }
+  return ids;
+}
+
 function idsInIntegrationTests(): Set<string> {
   const ids = new Set<string>();
   for (const name of readdirSync(INTEGRATION_DIR)) {
@@ -54,6 +83,7 @@ function idsInIntegrationTests(): Set<string> {
 
 describe("テストケース台帳と結合テストの照合", () => {
   const inTests = idsInIntegrationTests();
+  const inE2e = idsInE2eTests();
 
   it("結合テストの名前から、ID を拾えている(拾い方の確認)", () => {
     expect(inTests.has("T-APR-001")).toBe(true); // it("T-APR-001 …") の形
@@ -77,6 +107,42 @@ describe("テストケース台帳と結合テストの照合", () => {
       (item) => item.kind === "手動" && inTests.has(item.id),
     ).map((item) => item.id);
     expect(doubled).toEqual([]);
+  });
+
+  it("台帳の「総合」のケースは、どれも、画面を通すテスト(e2e)の名前にある", () => {
+    const missing = CASES.filter(
+      (item) => item.kind === "総合" && !inE2e.has(item.id),
+    ).map((item) => item.id);
+    expect(missing).toEqual([]);
+  });
+
+  it("画面を通すテスト(e2e)の ID は、どれも、台帳の「総合」にある", () => {
+    const known = new Set(
+      CASES.filter((item) => item.kind === "総合").map((item) => item.id),
+    );
+    const missing = [...inE2e].filter((id) => !known.has(id)).sort();
+    expect(missing).toEqual([]);
+  });
+
+  it("画面を通すテスト(e2e)は、仕組みの確認(smoke)を除き、どれも、名前の先頭に ID がある", () => {
+    const start = new RegExp(`^${ID}(?![\\w])`);
+    const without = e2eTitles()
+      .filter(({ file }) => !E2E_WITHOUT_ID.has(file))
+      .filter(({ title }) => !start.test(title))
+      .map(({ file, title }) => `${file}: ${title}`);
+    expect(without).toEqual([]);
+  });
+
+  it("画面を通すテストの名前から、ID を拾えている(拾い方の確認)", () => {
+    expect(inE2e.has("T-SC-001")).toBe(true); // test("T-SC-001 …") の形
+    expect(inE2e.has("T-SC-010")).toBe(true); // test(`T-SC-010 ${label}: …`) の形
+  });
+
+  it("台帳の「結合」と「手動」のケースは、画面を通すテストの名前にない(種類を混ぜない)", () => {
+    const mixed = CASES.filter(
+      (item) => item.kind !== "総合" && inE2e.has(item.id),
+    ).map((item) => item.id);
+    expect(mixed).toEqual([]);
   });
 
   it("台帳が扱う分野の結合テストは、どれも、台帳にある", () => {

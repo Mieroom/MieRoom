@@ -3,6 +3,11 @@
 //   npm run test:integration -- --reporter=json --outputFile=<報告のパス>
 //   npm run cases:collect -- <報告のパス> [--suite integration]
 //
+// 画面を通すテスト(総合。e2e)の結果も、同じように作る(--suite e2e。Playwright の JSON 報告を読む):
+//
+//   PLAYWRIGHT_JSON_OUTPUT_NAME=<報告のパス> npx playwright test --reporter=json
+//   npm run cases:collect -- <報告のパス> --suite e2e
+//
 // 台帳(tests/cases)にある ID のテストだけを残す。ファイルは tests/cases/results/ に、
 // 日時とコミットを名前に入れて作る。すでにあるファイルは上書きしない(履歴を消さない)。
 // コミットしていない変更があるときは、`dirty` の印が付く。節目の記録は、きれいな状態で行う。
@@ -14,6 +19,8 @@ import { ALL_CASES } from "../../tests/cases/index";
 import {
   extractResults,
   jst,
+  playwrightReportSchema,
+  playwrightToVitest,
   runFileSchema,
   vitestReportSchema,
   type RunFile,
@@ -39,9 +46,13 @@ function main() {
     );
   }
 
-  const report = vitestReportSchema.parse(
-    JSON.parse(readFileSync(path.resolve(ROOT, reportPath), "utf8")),
+  const raw: unknown = JSON.parse(
+    readFileSync(path.resolve(ROOT, reportPath), "utf8"),
   );
+  const isE2e = suite === "e2e";
+  const report = isE2e
+    ? playwrightToVitest(playwrightReportSchema.parse(raw))
+    : vitestReportSchema.parse(raw);
   const known = new Set(ALL_CASES.map((item) => item.id));
   const results = extractResults(report, known);
   if (results.length === 0) {
@@ -60,6 +71,8 @@ function main() {
       "components",
       "prisma",
       "tests",
+      "e2e",
+      "playwright.config.ts",
       "package.json",
       "package-lock.json",
       "vitest.config.mts",
@@ -67,10 +80,11 @@ function main() {
       ":(exclude)tests/cases/results",
       ":(exclude)tests/cases/reports",
     ) !== "";
-  const vitestVersion = (
+  const toolName = isE2e ? "@playwright/test" : "vitest";
+  const toolVersion = (
     JSON.parse(
       readFileSync(
-        path.join(ROOT, "node_modules", "vitest", "package.json"),
+        path.join(ROOT, "node_modules", toolName, "package.json"),
         "utf8",
       ),
     ) as { version: string }
@@ -83,7 +97,7 @@ function main() {
       dirty,
       where: process.env.CI ? "ci" : "local",
       suite,
-      tool: `vitest ${vitestVersion}`,
+      tool: `${isE2e ? "playwright" : "vitest"} ${toolVersion}`,
     },
     results,
   });

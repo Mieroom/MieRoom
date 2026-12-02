@@ -22,6 +22,98 @@ export const vitestReportSchema = z.object({
 });
 export type VitestReport = z.infer<typeof vitestReportSchema>;
 
+/**
+ * Playwright の JSON 報告(画面を通すテスト。`PLAYWRIGHT_JSON_OUTPUT_NAME=<パス> npx playwright test --reporter=json`)。
+ * 使う項目だけ読む。テストは、suites の入れ子の中の specs に並ぶ。
+ */
+type PlaywrightSuite = {
+  specs?: {
+    title: string;
+    tests: {
+      status?: string;
+      results: {
+        status: string;
+        duration?: number;
+        error?: { message?: string };
+        errors?: { message?: string }[];
+      }[];
+    }[];
+  }[];
+  suites?: PlaywrightSuite[];
+};
+const playwrightSuiteSchema: z.ZodType<PlaywrightSuite> = z.lazy(() =>
+  z.object({
+    specs: z
+      .array(
+        z.object({
+          title: z.string(),
+          tests: z.array(
+            z.object({
+              status: z.string().optional(),
+              results: z.array(
+                z.object({
+                  status: z.string(),
+                  duration: z.number().optional(),
+                  error: z
+                    .object({ message: z.string().optional() })
+                    .optional(),
+                  errors: z
+                    .array(z.object({ message: z.string().optional() }))
+                    .optional(),
+                }),
+              ),
+            }),
+          ),
+        }),
+      )
+      .optional(),
+    suites: z.array(playwrightSuiteSchema).optional(),
+  }),
+);
+export const playwrightReportSchema = z.object({
+  stats: z.object({ startTime: z.string() }),
+  suites: z.array(playwrightSuiteSchema),
+});
+export type PlaywrightReport = z.infer<typeof playwrightReportSchema>;
+
+/**
+ * Playwright の報告を、vitest の報告の形に直す(結果の取り出し extractResults を、そのまま使うため)。
+ * テストの状態: expected=合格、skipped=スキップ、それ以外(unexpected、flaky)=失敗。
+ * flaky(やり直して通った)は、不安定なテストを通ったことにしないので、失敗に数える。
+ */
+export function playwrightToVitest(report: PlaywrightReport): VitestReport {
+  const assertionResults: VitestReport["testResults"][number]["assertionResults"] =
+    [];
+  const walk = (suite: PlaywrightSuite) => {
+    for (const spec of suite.specs ?? []) {
+      for (const test of spec.tests) {
+        const status =
+          test.status === "expected"
+            ? "passed"
+            : test.status === "skipped"
+              ? "skipped"
+              : "failed";
+        const messages = test.results.flatMap((r) => [
+          r.error?.message,
+          ...(r.errors ?? []).map((e) => e.message),
+        ]);
+        assertionResults.push({
+          title: spec.title,
+          status,
+          duration: test.results.reduce((sum, r) => sum + (r.duration ?? 0), 0),
+          failureMessages: messages.filter((m): m is string => m !== undefined),
+        });
+      }
+    }
+    for (const child of suite.suites ?? []) walk(child);
+  };
+  for (const suite of report.suites) walk(suite);
+  return {
+    startTime: Date.parse(report.stats.startTime),
+    testResults: [{ name: "playwright", assertionResults }],
+  };
+}
+
 export const runFileSchema = z.object({
   run: z.object({
     at: z.string(),
@@ -54,7 +146,9 @@ const FAILURE_MAX = 300;
 function firstLine(messages: string[] | undefined): string | undefined {
   const text = messages?.find((m) => m.trim() !== "");
   if (text === undefined) return undefined;
-  const line = text.trim().split(/\r?\n/)[0];
+  // Playwright の失敗のメッセージには、色の制御文字が入る。取り除く。
+  const plain = text.replace(/\u001b\[[0-9;]*m/g, "");
+  const line = plain.trim().split(/\r?\n/)[0];
   return line.length > FAILURE_MAX ? `${line.slice(0, FAILURE_MAX)}…` : line;
 }
 
