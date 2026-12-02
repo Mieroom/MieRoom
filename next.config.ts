@@ -21,7 +21,12 @@ const securityHeaders = [
   },
 ];
 
+// 画面を通すテスト (段階 D) 用のビルド: `E2E_BUILD=1` のときだけ、別のフォルダに作り、Neon 専用の
+// DB の部品を、普通の PostgreSQL 用 (安全装置つき) に入れ替える。本番のビルドは、これで変わらない。
+const forE2e = process.env.E2E_BUILD === "1";
+
 const nextConfig: NextConfig = {
+  ...(forE2e ? { distDir: ".next-e2e" } : {}),
   turbopack: {
     rules: {
       "*.css": {
@@ -29,6 +34,13 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+    ...(forE2e
+      ? {
+          resolveAlias: {
+            "@prisma/adapter-neon": "./e2e/shims/adapter-neon.ts",
+          },
+        }
+      : {}),
   },
   poweredByHeader: false,
   async headers() {

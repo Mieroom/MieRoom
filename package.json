@@ -16,6 +16,8 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:integration": "vitest run --config vitest.integration.config.mts",
+    "e2e:build": "node scripts/e2e-build.mjs",
+    "e2e": "playwright test",
     "test:integration:coverage": "vitest run --config vitest.integration.config.mts --coverage",
     "coverage:merge": "tsx scripts/coverage/report.ts",
     "cases:collect": "tsx scripts/cases/collect.ts",
@@ -42,6 +44,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@prisma/adapter-pg": "7.10.1",
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^24",
