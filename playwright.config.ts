@@ -19,8 +19,13 @@ export default defineConfig({
   testMatch: "**/*.e2e.ts",
   fullyParallel: false,
   workers: 1,
+  // やり直しはしない: 不安定なテストを、通ったことにしない (方針: 不安定は test.fail + Issue)。
   retries: 0,
-  reporter: [["list"]],
+  // CI: test.only の消し忘れを、失敗にする。失敗の記録 (トレース) を、ジョブの成果物に残す。
+  forbidOnly: !!process.env.CI,
+  reporter: process.env.CI
+    ? [["list"], ["html", { open: "never" }]]
+    : [["list"]],
   globalSetup: "./e2e/support/global-setup.ts",
   use: {
     baseURL: E2E_BASE_URL,

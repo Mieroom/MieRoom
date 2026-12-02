@@ -60,6 +60,49 @@ jobs:
       - run: npm ci
       - run: npm run test:integration
 
+  # 画面を通す自動テスト (テスト方針 段階 D、決定は 14-25): テスト用のビルド (E2E_BUILD=1。DB の部品を、
+  # 接続先の安全装置つきの、普通の PostgreSQL 用に入れ替える。本番のビルドは変わらない) を、本物のサーバーとして
+  # 起動し、Playwright (Chromium) で画面を操作する。つなぐのは、このジョブの使い捨ての PostgreSQL だけ。
+  # 表は、結合テストと同じ方法 (prisma db push) で作る。失敗したときは、記録 (トレース) を成果物に残す。
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: mieroom_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d mieroom_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://test:test@localhost:5432/mieroom_test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx prisma db push --config prisma.integration.config.ts --accept-data-loss
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e:build
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
   # カバレッジの測定 (テスト方針 段階 C): 単体と結合を測って合算し、表をジョブの要約に出す。
   # 合算の数字が、下限 (scripts/coverage/floors.ts。2026-11-25 に決定) を下回ったら失敗にする。
   # 既存の check・integration は変えずに、別のジョブにした (必須の確認の名前を変えないため)。
