@@ -389,12 +389,12 @@ describe("形の違う入力・教室(R4-10)", () => {
     expect(await blockCount()).toBe(0);
   });
 
-  it("T-BLK-010 範囲が長すぎる: 開始から 400 日後(2027-12-21)は可、401 日後(12-22)は 400", async () => {
+  it("T-BLK-010 範囲が長すぎる: 開始から 400 日後(2027-12-21)は可、401 日後(12-22)は 400 と ME303", async () => {
     const ok = await block({ endDate: "2027-12-21" });
     expect(ok.status).toBe(200);
     const tooLong = await block({ endDate: "2027-12-22" });
     expect(tooLong.status).toBe(400);
-    expect(await tooLong.json()).toEqual({ message: SYSTEM_ERROR_MESSAGE });
+    expect(await tooLong.json()).toEqual({ message: MESSAGES.ME303 });
     expect(await blockCount()).toBe(1);
   });
 });
