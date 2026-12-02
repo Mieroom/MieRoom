@@ -9,6 +9,9 @@ export const E2E_PORT = 3200;
 export const E2E_BASE_URL = `http://localhost:${E2E_PORT}`;
 /** 試験用の鍵。サーバーと、ログインの印 (cookie) の署名の両方で、同じ値を使う。本物の値ではない。 */
 export const E2E_AUTH_SECRET = "dummy-secret-for-e2e-only-0123456789abcdef";
+/** 試験用の、中継(ゲートウェイ)の鍵と ID。位置の受け口 (T-SC-009) で使う。本物の値ではない。 */
+export const E2E_GATEWAY_KEY = "e2e".repeat(12);
+export const E2E_GATEWAY_ID = "e2e-gateway";
 /** 試験用の、学校のメールのドメイン。 */
 export const E2E_EMAIL_DOMAIN = "school.example";
 
@@ -46,7 +49,7 @@ export function e2eServerEnv(databaseUrl: string): Record<string, string> {
     STUDENT_EMAIL_PATTERN: "[0-9]{6}",
     INITIAL_ADMIN_EMAIL: "",
     // 位置の受け口 (T-SC-009 で使う)
-    GATEWAY_API_KEY: "e2e".repeat(12),
-    ALLOWED_GATEWAY_ID: "e2e-gateway",
+    GATEWAY_API_KEY: E2E_GATEWAY_KEY,
+    ALLOWED_GATEWAY_ID: E2E_GATEWAY_ID,
   };
 }

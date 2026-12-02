@@ -33,7 +33,7 @@ export function signedCookieValue(token: string): string {
 export async function createLoginState(
   db: Client,
   key: PersonKey,
-  options: { expiresAt?: Date } = {},
+  options: { expiresAt?: Date; name?: string } = {},
 ): Promise<string> {
   const person = PEOPLE[key];
   const user = await db.query<{ id: string }>(
@@ -48,9 +48,11 @@ export async function createLoginState(
   await db.query(
     `INSERT INTO sessions (id, token, "userId", "expiresAt", "updatedAt")
      VALUES ($1, $2, $3, $4, now())`,
-    [randomUUID(), token, user.rows[0].id, expiresAt],
+    // 時刻は、UTC の文字列で渡す: 列は「タイムゾーンなし」で、Date をそのまま渡すと、この PC の時間帯
+    // (日本時間)で書かれて、9 時間ずれる。
+    [randomUUID(), token, user.rows[0].id, expiresAt.toISOString()],
   );
-  const file = path.join(AUTH_DIR, `${key}.json`);
+  const file = path.join(AUTH_DIR, `${options.name ?? key}.json`);
   mkdirSync(AUTH_DIR, { recursive: true });
   writeFileSync(
     file,
@@ -64,7 +66,9 @@ export async function createLoginState(
           httpOnly: true,
           secure: true,
           sameSite: "Lax",
-          expires: Math.floor(expiresAt.getTime() / 1000),
+          // cookie の寿命は、セッションの期限とは別に、長くする: 期限切れのセッションのとき、cookie まで期限切れに
+          // すると、ブラウザが cookie を送らず、サーバー側の期限の確認を通らない (壊す確認で見つかった)。
+          expires: Math.floor((Date.now() + 24 * 3600_000) / 1000),
         },
       ],
       origins: [],

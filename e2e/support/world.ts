@@ -56,6 +56,12 @@ export async function seedWorld(db: Client): Promise<World> {
      VALUES ($1, $2, $3, 2020, now())`,
     [classId, WORLD_NAMES.className, homeRoomId],
   );
+  // 受信機 (位置のイベントの roomId = 受信機 ID。S25 の機器の登録で作られる): 展示室は 304、101 は 305
+  await db.query(
+    `INSERT INTO receivers (id, "receiverId", "roomId", "updatedAt") VALUES
+       ($1, '304', $2, now()), ($3, '305', $4, now())`,
+    [randomUUID(), roomId, randomUUID(), homeRoomId],
+  );
   await db.query(
     `INSERT INTO month_status ("classId", month, "lastInputDate", "importedAt")
      VALUES ($1, $2, $3, now())`,
