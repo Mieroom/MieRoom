@@ -255,14 +255,13 @@ describe("使用止め", () => {
     });
   });
 
-  it("ME301・ME302・ME109 は 400 と文言", async () => {
-    mocks.createBlock.mockResolvedValue({
-      kind: "invalid",
-      message: MESSAGES.ME302,
-    });
-    const response = await create(post("/teacher/blocks/create", {}));
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ message: MESSAGES.ME302 });
+  it("ME301・ME302・ME303・ME109 は 400 と文言", async () => {
+    for (const message of [MESSAGES.ME302, MESSAGES.ME303]) {
+      mocks.createBlock.mockResolvedValue({ kind: "invalid", message });
+      const response = await create(post("/teacher/blocks/create", {}));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ message });
+    }
   });
 
   it("解除できたら MI302、すでになければ 404", async () => {

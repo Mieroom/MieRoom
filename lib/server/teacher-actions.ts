@@ -374,8 +374,9 @@ export async function createBlock(
     endDate: input.endDate,
     endPeriod: input.endPeriod as PeriodNo,
   };
+  // 開始から 400 日まで (外部設計書 07 R4-10、14-24 #1)。超えたら、理由を出す (ME303)。
   if (input.endDate > addDays(input.startDate, MAX_BLOCK_DAYS)) {
-    return { kind: "bad_request" };
+    return { kind: "invalid", message: MESSAGES.ME303 };
   }
 
   const issues = checkBlockInput({ ...block, now });

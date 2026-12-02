@@ -96,6 +96,11 @@ const refused = (result: { status: number }) => {
   expect(result.status).toBeGreaterThanOrEqual(400);
   expect(result.status).toBeLessThan(500);
 };
+// 操作の対象として指した行が、ない・無効・ID の形が違う: 404 と ME902(外部設計書 14-19 #3。存在の有無を教えない)。
+const notFound = (result: { status: number; body: Answer }) => {
+  expect(result.status).toBe(404);
+  expect(result.body.message).toBe(MESSAGES.ME902);
+};
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -208,16 +213,24 @@ describe("タグID(講師)", () => {
     expect([same.status, same.body.notice]).toEqual([200, "MI501"]);
   });
 
-  it("T-ACC-001d 無効な講師・いない講師・形の違う本文は、受け付けない(エラーの応答。DB は変わらない)", async () => {
-    refused(await setTag(TEACHER.retired, "100")); // 無効な講師は、編集できない
+  it("T-ACC-001d 無効な講師・いない講師・ID の形が違う講師は、404 と ME902(DB は変わらない)", async () => {
+    notFound(await setTag(TEACHER.retired, "100")); // 無効な講師は、編集できない
     expect(await tagOf(TEACHER.retired)).toBe("99");
-    refused(await setTag(MISSING_ID, "100"));
-    refused(await setTag("not-a-uuid", "100"));
-    refused(await setTag(undefined, "100"));
-    refused(await setTag(TEACHER.suzuki, 100)); // 数字そのもの(文字でない)
-    refused(await setTag(TEACHER.suzuki, { value: "100" }));
+    notFound(await setTag(MISSING_ID, "100"));
+    notFound(await setTag("not-a-uuid", "100"));
+    notFound(await setTag(undefined, "100"));
     expect(await tagOf(TEACHER.suzuki)).toBeNull();
   });
+
+  // 14-19 #3: 本文の形(値の型)の誤りは 400。実装は 404 を返す(Issue #59)。案 A: テストの段階では直さない。
+  it.fails(
+    "T-ACC-001e [既知 #59] タグ ID が数字そのもの・オブジェクトのときは、400(DB は変わらない)",
+    async () => {
+      expect((await setTag(TEACHER.suzuki, 100)).status).toBe(400);
+      expect((await setTag(TEACHER.suzuki, { value: "100" })).status).toBe(400);
+      expect(await tagOf(TEACHER.suzuki)).toBeNull();
+    },
+  );
 
   it("T-ACC-003a タグを変える・外すと、その講師のいまの位置が消える(S05 は 検知エリア外 → 位置情報なし)", async () => {
     await placeTamura();
@@ -290,14 +303,22 @@ describe("受信機ID(教室)", () => {
     expect(await db().receiver.count()).toBe(1);
   });
 
-  it("T-ACC-002c 無効な教室・いない教室・形の違う本文には、登録しない(エラーの応答)", async () => {
-    refused(await addReceiver(ROOM.old, "400"));
-    refused(await addReceiver(MISSING_ID, "400"));
-    refused(await addReceiver("not-a-uuid", "400"));
-    refused(await addReceiver(ID.roomFree, 400)); // 数字そのもの
-    refused(await addReceiver(ID.roomFree, undefined));
+  it("T-ACC-002c 無効な教室・いない教室・ID の形が違う教室には、登録しない(404 と ME902)", async () => {
+    notFound(await addReceiver(ROOM.old, "400"));
+    notFound(await addReceiver(MISSING_ID, "400"));
+    notFound(await addReceiver("not-a-uuid", "400"));
     expect(await db().receiver.count()).toBe(0);
   });
+
+  // 14-19 #3: 本文の形(値の型・必須の欠け)の誤りは 400。実装は 404 を返す(Issue #59)。案 A: テストの段階では直さない。
+  it.fails(
+    "T-ACC-002d [既知 #59] 受信機 ID が数字そのもの・なしのときは、400(登録は 0 件)",
+    async () => {
+      expect((await addReceiver(ID.roomFree, 400)).status).toBe(400);
+      expect((await addReceiver(ID.roomFree, undefined)).status).toBe(400);
+      expect(await db().receiver.count()).toBe(0);
+    },
+  );
 
   it("T-ACC-004 1 つの教室に、受信機 ID を複数登録できる。同じ受信機 ID を別の教室には登録できない(ME509)", async () => {
     expect((await addReceiver(ID.roomFree, "304")).status).toBe(200);

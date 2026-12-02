@@ -293,6 +293,8 @@ export const EXPORT_CASES = defineCases([
     refs: [
       "S24 書き出し前の確認の一覧",
       "R5-6",
+      "06-3 S24(リンク先。2026-12-02)",
+      "14-24 #2",
       "テスト設計書 4-1 の画面の URL",
     ],
     priority: "中",
@@ -302,7 +304,7 @@ export const EXPORT_CASES = defineCases([
       "ホームルーム教室を無効にする(確認 1)。教科「数学」を足す(確認 3)。休み・行事を 204 行にする(確認 6)。確認を読む",
     expected:
       "確認 1 のリンクは、クラスのマスタの画面(/admin/masters/classes)。確認 3 は、紐づけの画面(/admin/links)。確認 6 は、休み・行事の画面(/admin/closures)",
-    specStatus: "条件付き",
+    specStatus: "確定",
     review: null,
   },
   {

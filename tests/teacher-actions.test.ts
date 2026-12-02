@@ -538,7 +538,7 @@ describe("使用止め", () => {
     expect(db.roomBlock.create).not.toHaveBeenCalled();
   });
 
-  it("無効・存在しない教室は ME109。形が違う入力・長すぎる期間は bad_request", async () => {
+  it("無効・存在しない教室は ME109。形が違う入力は bad_request", async () => {
     db.room.findFirst.mockResolvedValue(null);
     expect(await createBlock(TEACHER, input, NOW)).toEqual({
       kind: "invalid",
@@ -550,12 +550,26 @@ describe("使用止め", () => {
       { ...input, startPeriod: "5" },
       { ...input, startPeriod: "0" },
       { ...input, startDate: "2026-02-30" },
-      { ...input, endDate: "2028-11-20" },
     ]) {
       expect(await createBlock(TEACHER, raw, NOW)).toEqual({
         kind: "bad_request",
       });
     }
+    expect(db.roomBlock.create).not.toHaveBeenCalled();
+  });
+
+  it("長すぎる期間は ME303(開始から 400 日まで。14-24 #1)。400 日目は通る(教室の確認に進む)", async () => {
+    db.room.findFirst.mockResolvedValue(null);
+    // 開始は 2026-11-20。400 日後は 2027-12-25、401 日後は 2027-12-26。
+    expect(
+      await createBlock(TEACHER, { ...input, endDate: "2027-12-25" }, NOW),
+    ).toEqual({ kind: "invalid", message: MESSAGES.ME109 });
+    expect(
+      await createBlock(TEACHER, { ...input, endDate: "2027-12-26" }, NOW),
+    ).toEqual({ kind: "invalid", message: MESSAGES.ME303 });
+    expect(
+      await createBlock(TEACHER, { ...input, endDate: "2028-11-20" }, NOW),
+    ).toEqual({ kind: "invalid", message: MESSAGES.ME303 });
     expect(db.roomBlock.create).not.toHaveBeenCalled();
   });
 

@@ -15,7 +15,13 @@
 
 # next.js
 /.next/
+/.next-e2e/
 /out/
+
+# playwright (画面を通すテスト)
+/test-results/
+/playwright-report/
+/e2e/.auth/
 
 # production
 /build
