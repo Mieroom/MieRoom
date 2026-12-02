@@ -29,7 +29,9 @@ test.describe("T-SC-011 ログインの期限(24 時間。延長しない)", () 
   test.describe("期限が切れたセッション", () => {
     test.use({ storageState: "e2e/.auth/expired.json" });
 
-    test("どの画面を開いても、ログイン画面に移る", async ({ page }) => {
+    test("T-SC-011a どの画面を開いても、ログイン画面に移る", async ({
+      page,
+    }) => {
       for (const path of ["/teachers", "/", "/reservations"]) {
         await page.goto(path);
         await expect(page, path).toHaveURL(/\/login/);
@@ -40,7 +42,7 @@ test.describe("T-SC-011 ログインの期限(24 時間。延長しない)", () 
   test.describe("まだ期限内のセッション(あと 10 分)", () => {
     test.use({ storageState: "e2e/.auth/almost.json" });
 
-    test("画面が開く", async ({ page }) => {
+    test("T-SC-011b 画面が開く", async ({ page }) => {
       await page.goto("/teachers");
       await expect(page).toHaveURL(/\/teachers/);
       await expect(
@@ -58,7 +60,7 @@ test.describe("T-SC-009 先生の位置の表示(先生一覧 S05)", () => {
     "X-Gateway-ID": E2E_GATEWAY_ID,
   };
 
-  test("位置のイベントと、1 分ごとの同期で、教室名・検知エリア外・確認できません、が切り替わる", async ({
+  test("T-SC-009a 位置のイベントと、1 分ごとの同期で、教室名・検知エリア外・確認できません、が切り替わる", async ({
     page,
     request,
   }) => {
@@ -161,7 +163,7 @@ test.describe("T-SC-009 先生の位置の表示(先生一覧 S05)", () => {
     await expect(page.getByText(MESSAGES.MW002)).toHaveCount(0);
   });
 
-  test("鍵のない・違う鍵の位置のイベントは、401 で、位置は変わらない", async ({
+  test("T-SC-009b 鍵のない・違う鍵の位置のイベントは、401 で、位置は変わらない", async ({
     page,
     request,
   }) => {

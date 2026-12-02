@@ -3,6 +3,8 @@ import {
   buildRows,
   extractResults,
   jst,
+  playwrightReportSchema,
+  playwrightToVitest,
   summarize,
   toCsv,
   type RunFile,
@@ -304,5 +306,112 @@ describe("CSV(toCsv)", () => {
     const csv = toCsv([["=SUM(1)", "+1", "-1", "@a", "ふつう"]]);
     const line = csv.split("\r\n")[1];
     expect(line).toBe(`"'=SUM(1)","'+1","'-1","'@a","ふつう"`);
+  });
+});
+
+describe("画面を通すテスト(Playwright)の報告の取り込み(playwrightToVitest)", () => {
+  const E = String.fromCharCode(27); // 色の制御文字の始まり
+  const pw = playwrightReportSchema.parse({
+    stats: { startTime: "2026-12-02T03:00:00.000Z" },
+    suites: [
+      {
+        specs: [],
+        suites: [
+          {
+            specs: [
+              {
+                title: "T-APR-001 承認できる",
+                tests: [
+                  {
+                    status: "expected",
+                    results: [{ status: "passed", duration: 1500 }],
+                  },
+                ],
+              },
+              {
+                title: "T-APR-002 却下できる",
+                tests: [
+                  {
+                    status: "unexpected",
+                    results: [
+                      {
+                        status: "failed",
+                        duration: 200,
+                        error: {
+                          message: `${E}[31mError: 見つかりません${E}[39m
+  at x`,
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                title: "T-APR-019 手動",
+                tests: [{ status: "skipped", results: [] }],
+              },
+            ],
+            suites: [
+              {
+                specs: [
+                  {
+                    title: "ID のないテスト",
+                    tests: [
+                      {
+                        status: "expected",
+                        results: [{ status: "passed", duration: 1 }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+
+  it("入れ子のテストを平らにして、合格・失敗・スキップを取り出す。色の制御文字は取り除く", () => {
+    const results = extractResults(playwrightToVitest(pw), KNOWN);
+    expect(results).toEqual([
+      { id: "T-APR-001", status: "passed", durationMs: 1500 },
+      {
+        id: "T-APR-002",
+        status: "failed",
+        durationMs: 200,
+        failure: "Error: 見つかりません",
+      },
+      { id: "T-APR-019", status: "skipped", durationMs: 0 },
+    ]);
+  });
+
+  it("開始の時刻は、報告の stats.startTime(ミリ秒)", () => {
+    expect(playwrightToVitest(pw).startTime).toBe(
+      Date.UTC(2026, 11, 2, 3, 0, 0),
+    );
+  });
+
+  it("やり直して通った(flaky)テストは、失敗に数える", () => {
+    const flaky = playwrightReportSchema.parse({
+      stats: { startTime: "2026-12-02T03:00:00.000Z" },
+      suites: [
+        {
+          specs: [
+            {
+              title: "T-APR-001 承認できる",
+              tests: [
+                {
+                  status: "flaky",
+                  results: [{ status: "failed" }, { status: "passed" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const [result] = extractResults(playwrightToVitest(flaky), KNOWN);
+    expect(result.status).toBe("failed");
   });
 });

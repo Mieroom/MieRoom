@@ -16,7 +16,7 @@ test.beforeEach(async () => {
   await withDb(clearReservations);
 });
 
-test("T-SC-002 先生が却下すると、学生の予約が「却下」になり、空き教室は空きに戻る", async ({
+test("T-SC-002a 先生が却下すると、学生の予約が「却下」になり、空き教室は空きに戻る", async ({
   browser,
 }) => {
   await withDb((db) =>
@@ -58,7 +58,7 @@ test("T-SC-002 先生が却下すると、学生の予約が「却下」にな�
   }
 });
 
-test("T-SC-002 学生が取り下げると、予約が「取り下げ」になり、先生の承認待ちから消える", async ({
+test("T-SC-002b 学生が取り下げると、予約が「取り下げ」になり、先生の承認待ちから消える", async ({
   browser,
 }) => {
   await withDb((db) =>
