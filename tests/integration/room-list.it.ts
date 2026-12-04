@@ -10,9 +10,16 @@ import {
 } from "vitest";
 import { textToDateColumn } from "@/lib/domain/school-date";
 import { testDb, closeDatabase, resetDatabase } from "./support/db";
-import { ID, ROOM_FREE_NAME, USERS, seedBase } from "./support/fixtures";
+import {
+  ID,
+  PERIOD,
+  ROOM_FREE_NAME,
+  USERS,
+  seedBase,
+} from "./support/fixtures";
 import type { TestRole } from "./support/fixtures";
 
+// 空き教室(S04)の枠の状態の優先順位(T-RMS-001〜005。R4-1)と、
 // 空き教室(S04)・予約の申請(S06)・代理入力(S12)の教室の一覧(T-RMS-007〜009)。
 // 2026-12-01 の決定(外部設計書 14-20): 画面から外すのは、「ホームルーム」という表示(教室の下の副題)と、
 // 「分類」「フロア」の絞り込みだけ。教室そのものは、ホームルーム教室も、ほかの教室と同じように出す。
@@ -54,7 +61,154 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-const loadRooms = async () => (await loadRoomRows(DATE, 2026)).rooms;
+const loadRooms = async (now?: Date) =>
+  (await loadRoomRows(DATE, 2026, now)).rooms;
+
+const FREE_SLOT = { kind: "free" };
+
+async function lesson(startMinutes: number, endMinutes: number) {
+  await testDb().lesson.create({
+    data: {
+      classId: ID.classA,
+      date: textToDateColumn(DATE),
+      startMinutes,
+      endMinutes,
+      subjectName: "プログラミング",
+      roomId: ID.roomFree,
+      roomName: ROOM_FREE_NAME,
+      kind: "FIXED",
+    },
+  });
+}
+
+async function reservation(status: "PENDING" | "APPROVED", slots: number[]) {
+  await testDb().reservation.create({
+    data: {
+      roomId: ID.roomFree,
+      date: textToDateColumn(DATE),
+      purpose: "自習",
+      status,
+      applicantId: USERS.student.id,
+      applicantName: USERS.student.name,
+      slots: { create: slots.map((slot) => ({ slot })) },
+    },
+  });
+}
+
+async function block(period: number) {
+  await testDb().roomBlock.create({
+    data: {
+      roomId: ID.roomFree,
+      startDate: textToDateColumn(DATE),
+      startPeriod: period,
+      endDate: textToDateColumn(DATE),
+      endPeriod: period,
+      setByName: USERS.teacher.name,
+    },
+  });
+}
+
+/** 展示室の、枠 1〜8 の状態。 */
+const slotsOfFreeRoom = async (now?: Date) => {
+  const room = (await loadRooms(now)).find((r) => r.name === ROOM_FREE_NAME);
+  return [1, 2, 3, 4, 5, 6, 7, 8].map((n) => room?.slots[n as 1]);
+};
+
+describe("枠の状態と優先順位(S04。R4-1)", () => {
+  it("T-RMS-001 区分「固定」の授業がある枠は「授業」(クラス名つき)。授業のない枠は空き", async () => {
+    await lesson(PERIOD.p1.start, PERIOD.p1.end);
+    const lessonSlot = { kind: "lesson", className: "システム専攻1年" };
+    expect(await slotsOfFreeRoom()).toEqual([
+      lessonSlot,
+      lessonSlot,
+      FREE_SLOT,
+      FREE_SLOT,
+      FREE_SLOT,
+      FREE_SLOT,
+      FREE_SLOT,
+      FREE_SLOT,
+    ]);
+  });
+
+  it("T-RMS-002 承認済みの予約がある枠は「予約済み」。ほかの枠は空き", async () => {
+    await reservation("APPROVED", [3, 4]);
+    expect(await slotsOfFreeRoom()).toEqual([
+      FREE_SLOT,
+      FREE_SLOT,
+      { kind: "reserved" },
+      { kind: "reserved" },
+      FREE_SLOT,
+      FREE_SLOT,
+      FREE_SLOT,
+      FREE_SLOT,
+    ]);
+  });
+
+  it("T-RMS-003 承認待ちの予約がある枠は「仮予約あり」。最初の枠が始まったあと(期限切れ)は空き", async () => {
+    await reservation("PENDING", [5, 6]); // 3限(13:30〜)
+    const pending = { kind: "pending" };
+    // 最初の枠が始まる 1 分前までは、仮予約あり
+    expect(
+      (await slotsOfFreeRoom(new Date("2026-11-16T13:29:00+09:00"))).slice(
+        4,
+        6,
+      ),
+    ).toEqual([pending, pending]);
+    // 最初の枠が始まったら、期限切れ(保存はしない)。空きに戻る
+    expect(
+      (await slotsOfFreeRoom(new Date("2026-11-16T13:30:00+09:00"))).slice(
+        4,
+        6,
+      ),
+    ).toEqual([FREE_SLOT, FREE_SLOT]);
+  });
+
+  it("T-RMS-004 優先順位は、使用止め > 授業 > 予約済み > 仮予約あり > 空き", async () => {
+    // 1限(枠 1・2): 使用止め + 授業 + 予約済み
+    await block(1);
+    await lesson(PERIOD.p1.start, PERIOD.p1.end);
+    await reservation("APPROVED", [1, 2]);
+    // 2限(枠 3・4): 授業 + 予約済み
+    await lesson(PERIOD.p2.start, PERIOD.p2.end);
+    await reservation("APPROVED", [3, 4]);
+    // 3限(枠 5・6): 予約済み + 仮予約あり
+    await reservation("APPROVED", [5, 6]);
+    await reservation("PENDING", [5, 6]);
+    // 4限の前半(枠 7): 仮予約あり。後半(枠 8): なし
+    await reservation("PENDING", [7]);
+    const lessonSlot = { kind: "lesson", className: "システム専攻1年" };
+    expect(await slotsOfFreeRoom()).toEqual([
+      { kind: "blocked" },
+      { kind: "blocked" },
+      lessonSlot,
+      lessonSlot,
+      { kind: "reserved" },
+      { kind: "reserved" },
+      { kind: "pending" },
+      FREE_SLOT,
+    ]);
+  });
+
+  it("T-RMS-005 教室未定の授業は、どの教室の授業としても数えない(空きのまま)", async () => {
+    await testDb().lesson.create({
+      data: {
+        classId: ID.classA,
+        date: textToDateColumn(DATE),
+        startMinutes: PERIOD.p1.start,
+        endMinutes: PERIOD.p1.end,
+        subjectName: "習熟別",
+        roomId: null,
+        roomName: null,
+        kind: "ROOM_TBD",
+      },
+    });
+    const all = await loadRooms();
+    for (const room of all) {
+      expect(room.slots[1]).toEqual(FREE_SLOT);
+      expect(room.slots[2]).toEqual(FREE_SLOT);
+    }
+  });
+});
 
 describe("教室の一覧(S04・S06・S12)は、ホームルーム教室も出す", () => {
   it("T-RMS-007 有効な教室は、ホームルーム教室も含めて、すべて一覧に出る。無効な教室は、これまでどおり出ない", async () => {
