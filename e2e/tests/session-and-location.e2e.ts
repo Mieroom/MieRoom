@@ -11,6 +11,28 @@ import { createLoginState } from "../support/session";
 
 const SYSTEM = (path: string) => path;
 
+// 設計書 05 章の画面(permissions.e2e.ts の表と同じ 18 画面)。ここは、アドレスだけ。
+const SCREENS = [
+  "/",
+  "/timetable",
+  "/rooms",
+  "/teachers",
+  "/reservations/new",
+  "/reservations",
+  "/teacher",
+  "/teacher/reservations",
+  "/teacher/reservations/new",
+  "/teacher/blocks",
+  "/admin/import",
+  "/admin/masters",
+  "/admin/links",
+  "/admin/closures",
+  "/admin/export",
+  "/admin/access",
+  "/admin/delete",
+  "/admin/monitors",
+];
+
 test.describe("T-SC-011 ログインの期限(24 時間。延長しない)", () => {
   test.beforeAll(async () => {
     await withDb(async (db) => {
@@ -23,18 +45,33 @@ test.describe("T-SC-011 ログインの期限(24 時間。延長しない)", () 
         expiresAt: new Date(Date.now() + 10 * 60_000),
         name: "almost",
       });
+      // 画面ごとに、1 分前に切れたセッションを 1 つずつ。期限切れのセッションは、最初の 1 回の要求で、
+      // サーバーがセッションと cookie を消す。2 回目からは、手前の proxy.ts が移すので、画面ごとに新しい
+      // ブラウザとセッションを使わないと、その画面が自分で行うログインの確認にならない(T-AUTH-040 と同じ)。
+      for (let i = 0; i < SCREENS.length; i++) {
+        await createLoginState(db, "student", {
+          expiresAt: new Date(Date.now() - 60_000),
+          name: `expired-screen-${i}`,
+        });
+      }
     });
   });
 
   test.describe("期限が切れたセッション", () => {
-    test.use({ storageState: "e2e/.auth/expired.json" });
-
-    test("T-SC-011a どの画面を開いても、ログイン画面に移る", async ({
-      page,
+    test("T-SC-011a どの画面を開いても、ログイン画面に移る(画面ごとに、新しい期限切れのセッション)", async ({
+      browser,
     }) => {
-      for (const path of ["/teachers", "/", "/reservations"]) {
-        await page.goto(path);
-        await expect(page, path).toHaveURL(/\/login/);
+      for (const [index, path] of SCREENS.entries()) {
+        const context = await browser.newContext({
+          storageState: `e2e/.auth/expired-screen-${index}.json`,
+        });
+        try {
+          const page = await context.newPage();
+          await page.goto(path);
+          await expect(page, path).toHaveURL(/\/login/);
+        } finally {
+          await context.close();
+        }
       }
     });
   });
