@@ -50,11 +50,16 @@ const ROUTES: [string, unknown][] = [
 
 test.beforeAll(async () => {
   await withDb(async (db) => {
-    // 1 分前に切れたセッション / あと 10 分で切れるセッション(対照)
-    await createLoginState(db, "student", {
-      expiresAt: new Date(Date.now() - 60_000),
-      name: "expired-api",
-    });
+    // 入り口ごとに、1 分前に切れたセッションを 1 つずつ作る。期限切れのセッションは、最初の 1 回の要求で、
+    // サーバーが消し、cookie も消す。2 回目からは、入り口の手前 (proxy.ts) が 401 を返すので、入り口ごとに
+    // 新しいブラウザと新しいセッションを使わないと、入り口そのものの確認にならない。
+    for (let i = 0; i < ROUTES.length; i++) {
+      await createLoginState(db, "student", {
+        expiresAt: new Date(Date.now() - 60_000),
+        name: `expired-api-${i}`,
+      });
+    }
+    // 対照: あと 10 分で切れるセッション
     await createLoginState(db, "student", {
       expiresAt: new Date(Date.now() + 10 * 60_000),
       name: "valid-api",
@@ -63,16 +68,22 @@ test.beforeAll(async () => {
 });
 
 test.describe("T-AUTH-040 期限切れのセッション", () => {
-  test.use({ storageState: "e2e/.auth/expired-api.json" });
-
   test("T-AUTH-040 どの入り口も、401 と「ログインの有効期限が切れました」(ME005)。権限がない(ME004)とは言わない", async ({
-    page,
+    browser,
   }) => {
-    for (const [path, body] of ROUTES) {
-      const result = await post(page, path, body);
-      expect(result.status, path).toBe(401);
-      expect(result.message, path).toBe(LOGIN_ERROR_MESSAGES.ME005);
-      expect(result.message, path).not.toBe(MESSAGES.ME004);
+    for (const [index, [path, body]] of ROUTES.entries()) {
+      // 入り口ごとに、新しいブラウザ(期限切れのセッションを持つ)。その入り口が、最初の 1 回の要求になる
+      const context = await browser.newContext({
+        storageState: `e2e/.auth/expired-api-${index}.json`,
+      });
+      try {
+        const result = await post(await context.newPage(), path, body);
+        expect(result.status, path).toBe(401);
+        expect(result.message, path).toBe(LOGIN_ERROR_MESSAGES.ME005);
+        expect(result.message, path).not.toBe(MESSAGES.ME004);
+      } finally {
+        await context.close();
+      }
     }
   });
 });
