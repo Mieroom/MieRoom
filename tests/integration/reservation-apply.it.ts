@@ -289,7 +289,23 @@ describe("申請(R4-2〜R4-5)", () => {
     expect(await testDb().reservation.count()).toBe(2);
   });
 
-  it("T-RSV 形が違う本文は、何も保存せず 400", async () => {
+  it("T-RSV-017 同じ枠に、承認済みの予約があっても、申請できる(警告は画面で)", async () => {
+    await testDb().reservation.create({
+      data: {
+        roomId: ID.roomFree,
+        date: textToDateColumn("2026-11-16"),
+        purpose: "自習",
+        status: "APPROVED",
+        applicantId: USERS.otherStudent.id,
+        applicantName: USERS.otherStudent.name,
+        slots: { create: [{ slot: 1 }] },
+      },
+    });
+    expect((await book({ date: "2026-11-16", slots: [1] })).status).toBe(200);
+    expect(await testDb().reservation.count()).toBe(2);
+  });
+
+  it("T-RSV-022 形が違う本文は、何も保存せず 400", async () => {
     const response = await apply(post("/reservations/apply", { date: 1 }));
     expect(response.status).toBe(400);
     expect(await testDb().reservation.count()).toBe(0);
@@ -342,7 +358,7 @@ describe("取り下げ(R4-6)", () => {
     expect(await response.json()).toEqual({ message: MESSAGES.ME110 });
   });
 
-  it("T-AUTH 未ログインは 401(ME005)", async () => {
+  it("T-RSV-023 取り下げの入り口: 未ログインは 401(ME005)", async () => {
     session.user = null;
     const response = await withdraw(
       post("/reservations/withdraw", { id: "x" }),
