@@ -1,0 +1,77 @@
+{
+  "run": {
+    "at": "2026-12-04T11:09:38+09:00",
+    "commit": "001996b",
+    "dirty": false,
+    "where": "local",
+    "suite": "e2e",
+    "tool": "playwright 1.65.1"
+  },
+  "results": [
+    {
+      "id": "T-SC-001",
+      "status": "passed",
+      "durationMs": 8348
+    },
+    {
+      "id": "T-SC-002a",
+      "status": "passed",
+      "durationMs": 7381
+    },
+    {
+      "id": "T-SC-002b",
+      "status": "passed",
+      "durationMs": 5678
+    },
+    {
+      "id": "T-SC-003",
+      "status": "passed",
+      "durationMs": 7421
+    },
+    {
+      "id": "T-SC-004",
+      "status": "passed",
+      "durationMs": 9120
+    },
+    {
+      "id": "T-SC-005",
+      "status": "passed",
+      "durationMs": 10463
+    },
+    {
+      "id": "T-SC-007",
+      "status": "passed",
+      "durationMs": 9293
+    },
+    {
+      "id": "T-SC-009a",
+      "status": "passed",
+      "durationMs": 9330
+    },
+    {
+      "id": "T-SC-009b",
+      "status": "passed",
+      "durationMs": 1671
+    },
+    {
+      "id": "T-SC-010",
+      "status": "passed",
+      "durationMs": 40632
+    },
+    {
+      "id": "T-SC-011a",
+      "status": "passed",
+      "durationMs": 1280
+    },
+    {
+      "id": "T-SC-011b",
+      "status": "passed",
+      "durationMs": 876
+    },
+    {
+      "id": "T-SC-040",
+      "status": "passed",
+      "durationMs": 12105
+    }
+  ]
+}
