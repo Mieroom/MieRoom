@@ -285,3 +285,38 @@ describe("依頼者の検索", () => {
     expect(await short.json()).toEqual({ people: [] });
   });
 });
+
+describe("代理入力の承認済みと締め切り(R4-9)", () => {
+  it("T-APR-016 代理入力は、その場で承認済みになる(MI204)。申請者は入れた先生で、その先生の「自分の予約」に「代理」と出る", async () => {
+    const response = await entry({ requesterName: "山田" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ notice: "MI204" });
+    const row = await testDb().reservation.findFirstOrThrow();
+    expect(row).toMatchObject({
+      status: "APPROVED",
+      proxy: true,
+      applicantId: USERS.teacher.id,
+      handledById: USERS.teacher.id,
+    });
+    const mine = await listMyReservations(
+      USERS.teacher.id,
+      "2026-11-10",
+      NOW,
+      1,
+    );
+    expect(mine.rows).toHaveLength(1);
+    expect(mine.rows[0]).toMatchObject({ status: "approved", proxy: true });
+  });
+
+  it("T-APR-017 代理入力でも、申請の締め切りを過ぎていれば ME101。何も保存しない", async () => {
+    // 11/16(月)の枠の締め切りは、前の営業日 11/11(水)の 12:00(11/12・13 は学園祭)
+    vi.setSystemTime(new Date("2026-11-11T11:59:00+09:00"));
+    expect((await entry({ requesterName: "山田" })).status).toBe(200);
+    vi.setSystemTime(new Date("2026-11-11T12:00:00+09:00"));
+    const late = await entry({ requesterName: "山田", slots: [7, 8] });
+    expect(late.status).toBe(400);
+    const body = (await late.json()) as { issues: { code: string }[] };
+    expect(body.issues.map((issue) => issue.code)).toEqual(["ME101"]);
+    expect(await testDb().reservation.count()).toBe(1);
+  });
+});

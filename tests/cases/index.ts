@@ -7,6 +7,8 @@ import { GATEWAY_LIVENESS_CASES } from "./gateway-liveness.cases";
 import { LINK_CLOSURE_CASES } from "./links-closures.cases";
 import { MASTER_CASES } from "./masters.cases";
 import { SCENARIO_CASES } from "./scenarios.cases";
+import { APPROVAL_WARNING_CASES } from "./approval-warnings.cases";
+import { IMPORT_ERROR_CASES } from "./import-errors.cases";
 import { MONITOR_CASES } from "./monitor.cases";
 import { PROXY_SUBJECT_CASES } from "./proxy-subject.cases";
 import { RESERVATION_APPLY_CASES } from "./reservation-apply.cases";
@@ -36,4 +38,6 @@ export const ALL_CASES: readonly TestCase[] = [
   ...RESERVATION_APPLY_CASES,
   ...MONITOR_CASES,
   ...PROXY_SUBJECT_CASES,
+  ...IMPORT_ERROR_CASES,
+  ...APPROVAL_WARNING_CASES,
 ];
