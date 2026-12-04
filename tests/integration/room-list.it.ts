@@ -210,6 +210,36 @@ describe("枠の状態と優先順位(S04。R4-1)", () => {
   });
 });
 
+describe("時間割が未定のクラスがある日(MW001。R3-7)", () => {
+  const undecided = async () =>
+    (await loadRoomRows(DATE, 2026)).undecidedClasses;
+
+  it("T-DSP-007 その日の時間割が未入力の有効なクラスの名前を返す。入力済みになれば出ない。今年度に存在しないクラスは数えない", async () => {
+    // 旧クラス(2025 年度で終了)は、今年度には存在しないので、数えない
+    await testDb().schoolClass.create({
+      data: {
+        id: "00000000-0000-4000-8000-000000000012",
+        name: "旧クラス",
+        homeRoomId: ID.roomFree,
+        startYear: 2022,
+        endYear: 2025,
+      },
+    });
+    // 11/16 の月(11 月)の時間割が、まだ取り込まれていない → 未定
+    expect(await undecided()).toEqual(["システム専攻1年"]);
+    // 11 月の時間割を取り込み済みにする(最終入力日は月末) → 入力済み
+    await testDb().monthStatus.create({
+      data: {
+        classId: ID.classA,
+        month: "202611",
+        importedAt: new Date("2026-11-10T10:00:00+09:00"),
+        lastInputDate: textToDateColumn("2026-11-30"),
+      },
+    });
+    expect(await undecided()).toEqual([]);
+  });
+});
+
 describe("教室の一覧(S04・S06・S12)は、ホームルーム教室も出す", () => {
   it("T-RMS-007 有効な教室は、ホームルーム教室も含めて、すべて一覧に出る。無効な教室は、これまでどおり出ない", async () => {
     await testDb().room.createMany({
