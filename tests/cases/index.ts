@@ -7,6 +7,9 @@ import { GATEWAY_LIVENESS_CASES } from "./gateway-liveness.cases";
 import { LINK_CLOSURE_CASES } from "./links-closures.cases";
 import { MASTER_CASES } from "./masters.cases";
 import { SCENARIO_CASES } from "./scenarios.cases";
+import { MONITOR_CASES } from "./monitor.cases";
+import { PROXY_SUBJECT_CASES } from "./proxy-subject.cases";
+import { RESERVATION_APPLY_CASES } from "./reservation-apply.cases";
 import { ROOM_STATUS_CASES } from "./room-status.cases";
 import { BLOCK_CASES } from "./room-block.cases";
 import { RESERVATION_CASES } from "./reservation.cases";
@@ -30,4 +33,7 @@ export const ALL_CASES: readonly TestCase[] = [
   ...GATEWAY_LIVENESS_CASES,
   ...SCENARIO_CASES,
   ...ROOM_STATUS_CASES,
+  ...RESERVATION_APPLY_CASES,
+  ...MONITOR_CASES,
+  ...PROXY_SUBJECT_CASES,
 ];

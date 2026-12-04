@@ -116,13 +116,13 @@ beforeEach(() => {
 });
 
 describe.each(ROUTES)("%s (%s 以上)", (path, need, handler) => {
-  it("T-AUTH 未ログインは 401(ME005)。何も実行しない", async () => {
+  it("T-AUTH-001 未ログインは 401(ME005)。何も実行しない", async () => {
     const response = await handler(post(path));
     expect(response.status).toBe(401);
     expect(await messageOf(response)).toBe(LOGIN_ERROR_MESSAGES.ME005);
   });
 
-  it("T-AUTH 別のサイトからは、管理者でも 403(ME004)", async () => {
+  it("T-AUTH-002 別のサイトからは、管理者でも 403(ME004)", async () => {
     session.user = USERS.admin;
     for (const site of ["cross-site", "same-site", "none"]) {
       const response = await handler(post(path, { "sec-fetch-site": site }));
@@ -131,7 +131,7 @@ describe.each(ROUTES)("%s (%s 以上)", (path, need, handler) => {
     }
   });
 
-  it("T-AUTH 役割が足りなければ 403(ME004)、足りれば通る(401・403 にならない)", async () => {
+  it("T-AUTH-003 役割が足りなければ 403(ME004)、足りれば通る(401・403 にならない)", async () => {
     const people = [
       ["student", USERS.student],
       ["teacher", USERS.teacher],
