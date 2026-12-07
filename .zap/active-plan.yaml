@@ -42,7 +42,8 @@ jobs:
     parameters:
       context: ci
       maxScanDurationInMins: 30
-      maxRuleDurationInMins: 3
+      # DOM 型 XSS (40026) はブラウザを使うので長い。3 分では途中で飛ばされた (2026-12-07)
+      maxRuleDurationInMins: 10
       # 攻撃の要求に X-ZAP-Scan-ID を付ける (通信の記録に、攻撃が入っているかを数えるため)
       injectPluginIdInHeader: true
   - type: passiveScan-wait

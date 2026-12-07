@@ -5,6 +5,7 @@ import {
   messageStats,
   redact,
   redactedJson,
+  redactedText,
   secretsOf,
 } from "@/scripts/zap/redact";
 
@@ -84,6 +85,16 @@ describe("ログインの印を伏せる", () => {
 
   it("伏せきれないとき(項目の名前に入っている)は、例外", () => {
     expect(() => redactedJson({ [TOKEN]: 1 }, secrets)).toThrow();
+  });
+});
+
+describe("アプリのログを伏せる", () => {
+  it("印と、cookie の行が残らない。ほかの行はそのまま", () => {
+    const text = redactedText(
+      `error at /x?t=${TOKEN}\ncookie: a=b\n普通の行`,
+      secrets,
+    );
+    expect(text).toBe("error at /x?t=[伏せた]\ncookie: [伏せた]\n普通の行");
   });
 });
 

@@ -1,23 +1,34 @@
-// active scan の通信の記録と報告を、ログインの印を伏せてから、保存用のフォルダに書く。
-// 件数を CI の注記に出し、ログインの状態が意図どおりかを確かめる。伏せられないときは、何も書かない。
+// active scan の記録を、ログインの印を伏せてから、保存用のフォルダに書く。件数を CI の注記に出し、
+// ログインの状態が意図どおりかを確かめる。1 つでも伏せられないときは、何も書かない。
 //
-//   npx tsx scripts/zap/export.ts <ZAP の出力のフォルダ> <保存用のフォルダ> <admin|anonymous> <cookie のファイル>
+//   npx tsx scripts/zap/export.ts <ZAP の出力のフォルダ> <保存用のフォルダ> <admin|anonymous> \
+//     <cookie のファイル> <中継の記録> <アプリのログ>
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { E2E_BASE_URL } from "../../e2e/support/env";
-import { loginProblem, messageStats, redactedJson, secretsOf } from "./redact";
+import { requestStats, scanStats, type RequestRecord } from "./recorder";
+import {
+  loginProblem,
+  messageStats,
+  redactedJson,
+  redactedText,
+  secretsOf,
+} from "./redact";
 import { annotation } from "./summary";
 
-const [input, output, mode, cookieFile] = process.argv.slice(2);
+const [input, output, mode, cookieFile, requestFile, serverLog] =
+  process.argv.slice(2);
 if (
   !input ||
   !output ||
   (mode !== "admin" && mode !== "anonymous") ||
-  !cookieFile
+  !cookieFile ||
+  !requestFile ||
+  !serverLog
 ) {
   throw new Error(
-    "使い方: tsx scripts/zap/export.ts <入力> <出力> <admin|anonymous> <cookie のファイル>",
+    "使い方: tsx scripts/zap/export.ts <入力> <出力> <admin|anonymous> <cookie> <中継の記録> <アプリのログ>",
   );
 }
 
@@ -26,11 +37,29 @@ const read = (name: string): unknown =>
   JSON.parse(readFileSync(join(input, name), "utf8"));
 
 const har = read("messages.har");
-const stats = messageStats(har, E2E_BASE_URL);
-// 2 つとも伏せられることを確かめてから、書く
+const report = read("report.json");
+const records = readFileSync(requestFile, "utf8")
+  .split("\n")
+  .filter(Boolean)
+  .map((line) => JSON.parse(line) as RequestRecord);
+const log = readFileSync(serverLog, "utf8");
+
+const messages = messageStats(har, E2E_BASE_URL);
+const requests = requestStats(records);
+const scan = scanStats(report);
+const logErrors = log
+  .split("\n")
+  .filter((line) => /⨯|\berror\b/i.test(line)).length;
+
+// すべて伏せられることを確かめてから、書く
 const files = [
   ["messages.har", redactedJson(har, secrets)],
-  ["report.json", redactedJson(read("report.json"), secrets)],
+  ["report.json", redactedJson(report, secrets)],
+  [
+    "requests.jsonl",
+    records.map((record) => redactedJson(record, secrets)).join("\n"),
+  ],
+  ["server.log", redactedText(log, secrets)],
 ] as const;
 
 mkdirSync(output, { recursive: true });
@@ -40,16 +69,22 @@ for (const [name, text] of files) {
 
 console.log(
   annotation(`ZAP active ${mode} 範囲`, [
-    `通信 ${stats.total} 件、うち攻撃の印つき ${stats.attacks} 件`,
-    `パス ${stats.paths} 種類、管理者の画面の 200 は ${stats.adminOk} 件`,
+    `ZAP の統計: 攻撃の要求 ${scan.sent} 件、飛ばした規則 ${scan.skipped.join(" ") || "なし"}`,
+    `中継の記録: ${requests.total} 件 (うち攻撃の印つき ${requests.attacks} 件、規則 ${requests.rules} 種類、返答なし ${requests.failed} 件)`,
+    `500 台の返答: ${requests.serverErrors} 件、アプリのログの error の行: ${logErrors} 行`,
+    ...requests.errorPaths,
+    `ZAP の記録 (巡回と指摘になった要求だけ): ${messages.total} 件、パス ${messages.paths} 種類、管理者の画面の 200 は ${messages.adminOk} 件`,
   ]),
 );
-if (stats.attacks === 0) {
+if (requests.attacks === 0) {
+  console.log("::warning::中継の記録に、攻撃の要求が 1 件もありません");
+}
+if (requests.serverErrors > 0) {
   console.log(
-    "::warning::通信の記録に、攻撃の要求が 1 件もありません (記録に入らないか、攻撃していない)",
+    `::warning::攻撃の中で、500 台の返答が ${requests.serverErrors} 件ありました`,
   );
 }
-const problem = loginProblem(mode, stats);
+const problem = loginProblem(mode, messages);
 if (problem) {
   console.log(`::error::${problem}`);
   process.exit(1);

@@ -76,6 +76,15 @@ export function redactedJson(value: unknown, secrets: string[]): string {
   return text;
 }
 
+/** 文字のまま伏せる (アプリのログ)。印が残っていれば、例外。 */
+export function redactedText(text: string, secrets: string[]): string {
+  const result = redactText(text, secrets);
+  if (secrets.some((secret) => result.includes(secret))) {
+    throw new Error("伏せた後の記録に、ログインの印が残っています");
+  }
+  return result;
+}
+
 const harSchema = z.object({
   log: z.object({
     entries: z.array(

@@ -51,7 +51,9 @@ jobs:
       - name: データと、管理者のログインの印を用意して、アプリを起動する
         run: |
           npx tsx scripts/zap/prepare.ts "$RUNNER_TEMP/cookie"
-          npx tsx scripts/zap/serve.ts > "$RUNNER_TEMP/server.log" 2>&1 &
+          # ZAP は 3200 番の中継に送る。中継が全部の要求を記録して、アプリ (3201 番) に渡す。
+          npx tsx scripts/zap/serve.ts 3201 >> "$RUNNER_TEMP/server.log" 2>&1 &
+          npx tsx scripts/zap/record.ts 3201 "$RUNNER_TEMP/requests.jsonl" &
           for i in $(seq 1 60); do
             curl -sf -o /dev/null "$TARGET/robots.txt" && exit 0
             sleep 2
@@ -85,7 +87,12 @@ jobs:
         if: ${{ !cancelled() && steps.anonymous.conclusion != 'skipped' }}
         run: |
           npx tsx scripts/zap/report.ts "$RUNNER_TEMP/zap/anonymous/report.json" "active ログインなし"
-          npx tsx scripts/zap/export.ts "$RUNNER_TEMP/zap/anonymous" "$RUNNER_TEMP/zap-out" anonymous "$RUNNER_TEMP/cookie"
+          npx tsx scripts/zap/export.ts "$RUNNER_TEMP/zap/anonymous" "$RUNNER_TEMP/zap-out" anonymous "$RUNNER_TEMP/cookie" "$RUNNER_TEMP/requests.jsonl" "$RUNNER_TEMP/server.log"
+      - name: 記録を、管理者の分のために空にする
+        if: ${{ !cancelled() }}
+        run: |
+          : > "$RUNNER_TEMP/requests.jsonl"
+          : > "$RUNNER_TEMP/server.log"
       - name: active scan (管理者でログイン)
         id: admin
         if: ${{ !cancelled() && steps.anonymous.conclusion != 'skipped' }}
@@ -104,7 +111,7 @@ jobs:
         if: ${{ !cancelled() && steps.admin.conclusion != 'skipped' }}
         run: |
           npx tsx scripts/zap/report.ts "$RUNNER_TEMP/zap/admin/report.json" "active 管理者でログイン"
-          npx tsx scripts/zap/export.ts "$RUNNER_TEMP/zap/admin" "$RUNNER_TEMP/zap-out" admin "$RUNNER_TEMP/cookie"
+          npx tsx scripts/zap/export.ts "$RUNNER_TEMP/zap/admin" "$RUNNER_TEMP/zap-out" admin "$RUNNER_TEMP/cookie" "$RUNNER_TEMP/requests.jsonl" "$RUNNER_TEMP/server.log"
       - name: ログインが、検査の最後まで有効だったことを確かめる
         if: always()
         run: |
