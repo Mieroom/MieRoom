@@ -5,6 +5,7 @@ name: ZAP active scan
 # 宛先を入力で変えられないように、inputs は作らない。
 on:
   workflow_dispatch:
+  pull_request: # 一時的(動作の確認。次のコミットで消す)
 
 permissions:
   contents: read
