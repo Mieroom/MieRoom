@@ -52,6 +52,17 @@ describe("下限の判定(checkFloors)", () => {
     ).toHaveLength(1);
   });
 
+  it("小数の下限でも、ちょうどは通る(88.4% の下限に 2431/2750)", () => {
+    // 2750 × 88.4% = 2431。88.4 * 2750 は、小数の誤差で 243100 より少し大きくなる
+    const f = [floor("全体", "", 88.4)];
+    expect(checkFloors(merged({ "lib/a.ts": file(c(2431, 2750)) }), f)).toEqual(
+      [],
+    );
+    expect(
+      checkFloors(merged({ "lib/a.ts": file(c(2430, 2750)) }), f),
+    ).toHaveLength(1);
+  });
+
   it("複数のファイルは、足してから比べる(1 つが低くても、全体が下限以上なら通る)", () => {
     const f = [floor("全体", "", 90)];
     const m = merged({
@@ -131,18 +142,18 @@ describe("領域の集計(summarizeArea)", () => {
   });
 });
 
-describe("決めた下限(FLOORS。2026-11-25 に決定)", () => {
+describe("決めた下限(FLOORS。2026-12-07 に決定)", () => {
   it("下げるときは、このテストも変える(うっかり下げて通ってしまうのを防ぐ)", () => {
     expect(FLOORS).toEqual([
       {
         name: "全体",
         prefix: "",
-        min: { statements: 92, branches: 91, functions: 87 },
+        min: { statements: 92.7, branches: 91.2, functions: 88.4 },
       },
       {
         name: "lib/domain",
         prefix: "lib/domain/",
-        min: { statements: 98, branches: 96, functions: 98 },
+        min: { statements: 98, branches: 96, functions: 98.6 },
       },
     ]);
   });
