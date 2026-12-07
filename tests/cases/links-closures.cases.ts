@@ -351,4 +351,17 @@ export const LINK_CLOSURE_CASES = defineCases([
     specStatus: "確定",
     review: null,
   },
+  {
+    id: "T-LNK-007",
+    title:
+      "同じ紐づけを 2 人が同時に追加すると、1 つだけ成功し、もう 1 つは ME506。行は 1 つ",
+    refs: ["ME506", "詳細設計書 8-3"],
+    priority: "中",
+    kind: "結合",
+    precondition: "時間割管理者でログイン。紐づけは空",
+    input: "同じクラスと教科の紐づけの追加を、同時に 2 本送る(5 回くり返す)",
+    expected: "一方は 200、もう一方は 400 と ME506。紐づけの行は 1 つ",
+    specStatus: "確定",
+    review: null,
+  },
 ]);

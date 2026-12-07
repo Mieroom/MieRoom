@@ -241,6 +241,35 @@ describe("例外解除(R3-5)", () => {
   });
 });
 
+describe("例外解除の境目(R3-5。当月の 26 日〜月末だけ)", () => {
+  const unlocked = async () =>
+    testDb().monthStatus.count({ where: { exceptionUnlocked: true } });
+
+  it("T-IMP-006d 例外解除は、25 日の 23:59 はできず、26 日の 0:00 からできる(日本時間)", async () => {
+    at("2026-11-25T23:59");
+    const before = await runUnlock(ID.classA, "2026-11");
+    expect(before.response.status).toBe(400);
+    expect(await unlocked()).toBe(0);
+    at("2026-11-26T00:00");
+    const after = await runUnlock(ID.classA, "2026-11");
+    expect(after.response.status).toBe(200);
+    expect(after.body).toEqual({ ok: true });
+    expect(await unlocked()).toBe(1);
+  });
+
+  it("T-IMP-006e 例外解除は、月末の 23:59 はできて、翌月の 1 日の 0:00 からは、前の月はできない", async () => {
+    at("2026-11-30T23:59");
+    const last = await runUnlock(ID.classA, "2026-11");
+    expect(last.response.status).toBe(200);
+    expect(await unlocked()).toBe(1);
+    await testDb().monthStatus.deleteMany();
+    at("2026-12-01T00:00");
+    const next = await runUnlock(ID.classA, "2026-11");
+    expect(next.response.status).toBe(400);
+    expect(await unlocked()).toBe(0);
+  });
+});
+
 describe("新しい年度(R3-3。4 月 1 日の境目)", () => {
   it("T-IMP-007a 新しい年度の月は、3 月中は取り込めない(ME406)", async () => {
     for (const now of ["2027-03-15T10:00", "2027-03-31T23:59"]) {

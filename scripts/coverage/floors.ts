@@ -3,10 +3,12 @@
 // 下限は、決めた日の数字の少し下(0.2〜0.5 ポイント)。目的は、数字が「下がったら分かる」こと。
 // テストを足して数字が上がったら、下限も上げる(下げるときは、理由を PR に書く)。
 //
-// 2026-11-25 に決定(PR #49 のマージ時の合算の数字):
-//   全体        文 92.31% / 分岐 91.35% / 関数 87.50%  → 92 / 91 / 87
-//   lib/domain  文 98.20% / 分岐 96.15% / 関数 98.94%  → 98 / 96 / 98(規則の中心なので、別に守る)
-// lib/server/queries(文 63.99%)には、下限を付けない。画面を通す段階 D で埋まる見込みなので、そのとき決める。
+// 2026-12-07 に決定(段階 B を閉じたときの合算の数字。コミット feb22f5):
+//   全体        文 93.06% / 分岐 91.59% / 関数 88.77%  → 92.7 / 91.2 / 88.4
+//   lib/domain  文 98.24% / 分岐 96.28% / 関数 98.97%  → 98 / 96 / 98.6(規則の中心なので、別に守る)
+// (前は、2026-11-25 に決めた 92 / 91 / 87 と 98 / 96 / 98。)
+// lib/server/queries には、下限を付けない(2026-12-07 に決定)。画面を通すテスト(e2e)は、このカバレッジに
+// 入らないので、段階 D を終えても、ここの数字は上がらないため。
 
 import type { MergedSummary } from "./merge";
 
@@ -29,12 +31,12 @@ export const FLOORS: readonly Floor[] = [
   {
     name: "全体",
     prefix: "",
-    min: { statements: 92, branches: 91, functions: 87 },
+    min: { statements: 92.7, branches: 91.2, functions: 88.4 },
   },
   {
     name: "lib/domain",
     prefix: "lib/domain/",
-    min: { statements: 98, branches: 96, functions: 98 },
+    min: { statements: 98, branches: 96, functions: 98.6 },
   },
 ];
 
@@ -69,7 +71,8 @@ export function summarizeArea(
 }
 
 // 下回ったものの説明を返す。空なら、すべて満たしている。
-// 比べるときは、割り算の丸めを避けるため、covered * 100 < min * total の整数で比べる。
+// 比べるときは、小数の誤差を避けるため、整数だけで比べる。下限は小数第 2 位までを 100 倍した整数にして、
+// covered * 10000 < (下限 × 100) * total。
 export function checkFloors(
   merged: MergedSummary,
   floors: readonly Floor[] = FLOORS,
@@ -87,7 +90,7 @@ export function checkFloors(
     for (const m of METRICS) {
       const { covered, total } = area.counts[m];
       // 分母が 0 の指標は、0 < 0 で偽になり、失敗にならない(別に飛ばす必要はない)。
-      if (covered * 100 < floor.min[m] * total) {
+      if (covered * 10000 < Math.round(floor.min[m] * 100) * total) {
         problems.push(
           `${floor.name}の${METRIC_LABEL[m]}が下限を下回っています: ${(Math.round((covered / total) * 10000) / 100).toFixed(2)}% (${covered}/${total}) < ${floor.min[m]}%`,
         );

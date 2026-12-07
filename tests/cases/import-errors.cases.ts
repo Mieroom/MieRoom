@@ -130,4 +130,47 @@ export const IMPORT_ERROR_CASES = defineCases([
     specStatus: "確定",
     review: null,
   },
+  {
+    id: "T-IMP-035a",
+    title:
+      "同じファイルを 2 人が同時に取り込んでも、授業は 1 回分だけ(二重にならず、欠けない)",
+    refs: ["R3-2", "S20"],
+    priority: "高",
+    kind: "結合",
+    precondition:
+      "いまは 2026-11-10(火)10:00。クラス・教室・教科がある。月の状況は空",
+    input: "11 月の同じファイルの「取り込む」を、同時に 2 本送る(5 回くり返す)",
+    expected: "少なくとも一方は 200。DB の件数は、1 回だけ取り込んだときと同じ",
+    specStatus: "確定",
+    review: null,
+  },
+  {
+    id: "T-IMP-035b",
+    title:
+      "別の取り込みが先に同じ授業を書いたときは、後の取り込みは成功せず、何も残さない(全部なし)",
+    refs: ["R3-2", "S20"],
+    priority: "高",
+    kind: "結合",
+    precondition:
+      "前に取り込んだ授業(11/4)・ツール由来の休み(11/5)・月の状況がある。別の接続が、11/2 の 1 限の授業を書いて、まだ確定していない",
+    input:
+      "11 月のファイルを取り込む。取り込みが鍵の待ちに入ってから、別の接続を確定する",
+    expected:
+      "取り込みは成功しない。授業は、前からある 1 件と先に書かれた 1 件だけ。前の休み・月の状況は、元のまま残る",
+    specStatus: "確定",
+    review: null,
+  },
+  {
+    id: "T-IMP-035c",
+    title: "そのとき、500(システムでエラー)にしない",
+    refs: ["14-19 #3", "R3-2", "ME902"],
+    priority: "中",
+    kind: "結合",
+    precondition: "T-IMP-035b と同じ",
+    input: "T-IMP-035b と同じ",
+    expected: "応答は 500 でない(500 は、想定外の失敗だけ)",
+    specStatus: "確定",
+    review: null,
+    issues: [95],
+  },
 ]);
