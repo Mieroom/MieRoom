@@ -390,4 +390,17 @@ export const MASTER_CASES = defineCases([
     specStatus: "確定",
     review: null,
   },
+  {
+    id: "T-MST-017",
+    title:
+      "同じ名前の教室を 2 人が同時に追加すると、1 つだけ成功し、もう 1 つは ME502。教室は 1 つ",
+    refs: ["ME502", "詳細設計書 8-3"],
+    priority: "中",
+    kind: "結合",
+    precondition: "時間割管理者でログイン。同じ名前の教室はない",
+    input: "同じ名前の教室の追加を、同時に 2 本送る(5 回くり返す)",
+    expected: "一方は 200、もう一方は 400 と ME502。その名前の教室は 1 つ",
+    specStatus: "確定",
+    review: null,
+  },
 ]);
