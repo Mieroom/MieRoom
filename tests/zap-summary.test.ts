@@ -54,6 +54,28 @@ describe("ZAP の要約", () => {
     expect(text).not.toContain("SECRET");
   });
 
+  it("説明文は、決めた規則(CSP)だけ出す。改行はつぶし、長いものは切る", () => {
+    const info = (otherinfo: string) => ({ otherinfo });
+    const [csp, other] = summaryLines(
+      findings(
+        report([
+          alert(
+            "10055",
+            "2",
+            [`${ORIGIN}/a`],
+            info(`img-src
+font-src ${"x".repeat(400)}`),
+          ),
+          alert("10031", "0", [`${ORIGIN}/b`], info("SECRET-VALUE")),
+        ]),
+        ORIGIN,
+      ),
+    );
+    expect(csp).toContain("/a / img-src font-src x");
+    expect(csp.split(" / ")[1]).toHaveLength(300);
+    expect(other).not.toContain("SECRET");
+  });
+
   it("対象の結果がない報告は、指摘 0 件にせず、失敗にする", () => {
     expect(() => findings({ site: [] }, ORIGIN)).toThrow("結果がありません");
     expect(() => findings(report([], "https://example.com"), ORIGIN)).toThrow(

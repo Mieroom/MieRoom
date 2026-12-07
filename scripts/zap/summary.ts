@@ -10,7 +10,9 @@ const alertSchema = z.object({
   pluginid: z.string(),
   alert: z.string(),
   riskcode: z.string(),
-  instances: z.array(z.object({ uri: z.string() })).default([]),
+  instances: z
+    .array(z.object({ uri: z.string(), otherinfo: z.string().optional() }))
+    .default([]),
 });
 
 const reportSchema = z.object({
@@ -21,6 +23,9 @@ const reportSchema = z.object({
 
 const RISK = ["情報", "低", "中", "高"] as const;
 const MAX_PATHS = 3;
+// ZAP の説明文 (どの CSP の指令か、など) を出してよい規則。ほかの規則の説明文には、送った値などが入ることがある。
+const DETAIL_RULES = new Set(["10055"]);
+const MAX_DETAIL = 300;
 
 export type Finding = {
   id: string;
@@ -28,6 +33,7 @@ export type Finding = {
   risk: number;
   count: number;
   paths: string[];
+  detail: string;
 };
 
 /** 対象 (origin) の指摘を、重い順に返す。対象の結果がなければ、例外。 */
@@ -48,6 +54,11 @@ export function findings(report: unknown, origin: string): Finding[] {
       paths: [
         ...new Set(alert.instances.map((i) => new URL(i.uri).pathname)),
       ].slice(0, MAX_PATHS),
+      detail: DETAIL_RULES.has(alert.pluginid)
+        ? (alert.instances[0]?.otherinfo ?? "")
+            .replace(/\s+/g, " ")
+            .slice(0, MAX_DETAIL)
+        : "",
     }))
     .sort((a, b) => b.risk - a.risk || a.id.localeCompare(b.id));
 }
@@ -56,7 +67,7 @@ export function summaryLines(list: Finding[]): string[] {
   if (list.length === 0) return ["指摘はありません"];
   return list.map(
     (f) =>
-      `[${RISK[f.risk] ?? "不明"}] ${f.id} ${f.name} (${f.count} 件) ${f.paths.join(" ")}`,
+      `[${RISK[f.risk] ?? "不明"}] ${f.id} ${f.name} (${f.count} 件) ${f.paths.join(" ")}${f.detail ? ` / ${f.detail}` : ""}`,
   );
 }
 
