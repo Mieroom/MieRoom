@@ -1,0 +1,119 @@
+name: ZAP active scan
+
+# 手動で実行する (テスト方針 段階 E)。実際に攻撃の要求を送るので、PR ごとには動かさない。
+# 対象は、このジョブの中で起動したアプリ (localhost) と、使い捨ての DB だけ。
+# 宛先を入力で変えられないように、inputs は作らない。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zap-active
+  cancel-in-progress: false
+
+jobs:
+  active:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: mieroom_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d mieroom_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://test:test@localhost:5432/mieroom_test
+      # ci.yml の zap と同じ版 (ZAP 2.17.1)。変えるときは、両方を一緒に変える。
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+      TARGET: http://localhost:3200
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx prisma db push --config prisma.integration.config.ts --accept-data-loss
+      - run: npm run e2e:build
+      - name: データと、管理者のログインの印を用意して、アプリを起動する
+        run: |
+          npx tsx scripts/zap/prepare.ts "$RUNNER_TEMP/cookie"
+          npx tsx scripts/zap/serve.ts > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null "$TARGET/robots.txt" && exit 0
+            sleep 2
+          done
+          tail -50 "$RUNNER_TEMP/server.log"
+          exit 1
+      - name: ログインの印で、管理者の画面が開けることを確かめる (検査の前)
+        run: |
+          curl -sf -H "Cookie: $(cat "$RUNNER_TEMP/cookie")" "$TARGET/admin/masters/rooms" | grep -q "展示室"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$TARGET/admin/masters/rooms")" != "200"
+      - name: ZAP を取得する
+        run: |
+          docker pull -q "$ZAP_IMAGE"
+          for mode in anonymous admin; do
+            mkdir -p "$RUNNER_TEMP/zap/$mode"
+            cp .zap/active-plan.yaml "$RUNNER_TEMP/zap/$mode/plan.yaml"
+            # コンテナの中の利用者が、記録を書けるようにする (このフォルダだけを渡す)
+            chmod 777 "$RUNNER_TEMP/zap/$mode"
+          done
+      # 終了の値: 0 = 問題なし、2 = 警告あり (通す)。それ以外は、検査の失敗。
+      - name: active scan (ログインなし)
+        id: anonymous
+        run: |
+          code=0
+          docker run --rm --network=host -v "$RUNNER_TEMP/zap/anonymous:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap.sh -cmd -silent -autorun /zap/wrk/plan.yaml || code=$?
+          echo "ZAP の終了の値: $code"
+          test "$code" = 0 || test "$code" = 2
+        shell: bash
+      - name: 結果と記録 (ログインなし)
+        if: ${{ !cancelled() && steps.anonymous.conclusion != 'skipped' }}
+        run: |
+          npx tsx scripts/zap/report.ts "$RUNNER_TEMP/zap/anonymous/report.json" "active ログインなし"
+          npx tsx scripts/zap/export.ts "$RUNNER_TEMP/zap/anonymous" "$RUNNER_TEMP/zap-out" anonymous "$RUNNER_TEMP/cookie"
+      - name: active scan (管理者でログイン)
+        id: admin
+        if: ${{ !cancelled() && steps.anonymous.conclusion != 'skipped' }}
+        run: |
+          export ZAP_AUTH_HEADER=Cookie
+          export ZAP_AUTH_HEADER_VALUE="$(cat "$RUNNER_TEMP/cookie")"
+          export ZAP_AUTH_HEADER_SITE=localhost
+          code=0
+          docker run --rm --network=host -v "$RUNNER_TEMP/zap/admin:/zap/wrk:rw" \
+            -e ZAP_AUTH_HEADER -e ZAP_AUTH_HEADER_VALUE -e ZAP_AUTH_HEADER_SITE "$ZAP_IMAGE" \
+            zap.sh -cmd -silent -autorun /zap/wrk/plan.yaml || code=$?
+          echo "ZAP の終了の値: $code"
+          test "$code" = 0 || test "$code" = 2
+        shell: bash
+      - name: 結果と記録 (管理者でログイン)
+        if: ${{ !cancelled() && steps.admin.conclusion != 'skipped' }}
+        run: |
+          npx tsx scripts/zap/report.ts "$RUNNER_TEMP/zap/admin/report.json" "active 管理者でログイン"
+          npx tsx scripts/zap/export.ts "$RUNNER_TEMP/zap/admin" "$RUNNER_TEMP/zap-out" admin "$RUNNER_TEMP/cookie"
+      - name: ログインが、検査の最後まで有効だったことを確かめる
+        if: always()
+        run: |
+          curl -sf -H "Cookie: $(cat "$RUNNER_TEMP/cookie")" "$TARGET/admin/masters/rooms" > /dev/null \
+            || { echo "::warning::検査の途中でログインが切れた可能性があります"; exit 1; }
+      # 保存するのは、印を伏せた後のフォルダだけ (ZAP の出力のフォルダは、保存しない)
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: zap-active-records
+          path: ${{ runner.temp }}/zap-out/
+          retention-days: 3
+          if-no-files-found: warn

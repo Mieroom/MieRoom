@@ -1,0 +1,61 @@
+# ZAP の active scan の実行の設定 (テスト方針 段階 E)。ZAP の Automation Framework の形式。
+# 実際に攻撃の要求を送る。対象は、CI の中で起動したアプリ (localhost) と、使い捨ての DB だけ。
+# 公開サイトや、外の DB につながるアプリには、向けない (テスト方針 6 章)。
+# ログインの有無は、この設定ではなく、環境変数 ZAP_AUTH_HEADER_VALUE で切り替える。
+env:
+  contexts:
+    - name: ci
+      urls:
+        - "http://localhost:3200"
+      excludePaths:
+        # ログインを切る操作 (途中でログアウトすると、残りがログイン画面だけの検査になる)
+        - "http://localhost:3200/api/auth/sign-out.*"
+        - "http://localhost:3200/api/auth/revoke.*"
+        # Microsoft からの戻り先 (アプリが外のサーバーへ問い合わせることがないように)
+        - "http://localhost:3200/api/auth/callback.*"
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    continueOnFailure: false
+    progressToStdout: true
+
+jobs:
+  # CSRF の対策 (同じサイトの確認) で全部断られないように、Origin を対象と同じ値にする。
+  # CSRF の対策そのものは、結合テスト (T-SEC-002、auth-matrix) で確かめる。
+  - type: replacer
+    parameters:
+      deleteAllRules: true
+    rules:
+      - description: "origin"
+        matchType: req_header
+        matchString: "Origin"
+        replacementString: "http://localhost:3200"
+  - type: spider
+    parameters:
+      context: ci
+      maxDuration: 5
+      logoutAvoidance: true
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: activeScan
+    parameters:
+      context: ci
+      maxScanDurationInMins: 30
+      maxRuleDurationInMins: 3
+      # 攻撃の要求に X-ZAP-Scan-ID を付ける (通信の記録に、攻撃が入っているかを数えるため)
+      injectPluginIdInHeader: true
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: report
+    parameters:
+      template: traditional-json-plus
+      reportDir: /zap/wrk
+      reportFile: report.json
+  - type: export
+    parameters:
+      context: ci
+      type: har
+      source: all
+      fileName: /zap/wrk/messages.har
