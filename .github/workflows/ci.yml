@@ -104,7 +104,7 @@ jobs:
           retention-days: 14
 
   # カバレッジの測定 (テスト方針 段階 C): 単体と結合を測って合算し、表をジョブの要約に出す。
-  # 合算の数字が、下限 (scripts/coverage/floors.ts。2026-11-25 に決定) を下回ったら失敗にする。
+  # 合算の数字が、下限 (scripts/coverage/floors.ts。2026-12-07 に決定) を下回ったら失敗にする。
   # 既存の check・integration は変えずに、別のジョブにした (必須の確認の名前を変えないため)。
   coverage:
     runs-on: ubuntu-latest
@@ -151,6 +151,96 @@ jobs:
             coverage/unit/coverage-final.json
             coverage/integration/coverage-final.json
           retention-days: 30
+
+  # ZAP の baseline (テスト方針 段階 E): 画面を通すテストと同じビルドを、このジョブの中だけで起動して、
+  # 弱点を調べる。攻撃は送らない (応答を調べる検査)。対象は localhost と使い捨ての PostgreSQL だけで、
+  # 公開しているサイトや、外の DB には向けない (テスト方針 6 章・10 章)。
+  # 公式の Action は使わない (初期設定で Issue を作り、リポジトリのトークンを使うため)。
+  # 公開のリポジトリなので、詳しい報告は保存せず、要約 (規則・件数・パス) だけを出す。
+  zap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: mieroom_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d mieroom_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://test:test@localhost:5432/mieroom_test
+      # ZAP 2.17.1。中身が変わらないように、digest で指定する。版を上げるときは、公式の
+      # ghcr.io/zaproxy/zaproxy の digest を確かめて、この行と上の版の番号を一緒に変える。
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+      TARGET: http://localhost:3200
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx prisma db push --config prisma.integration.config.ts --accept-data-loss
+      - run: npm run e2e:build
+      - name: データと、管理者のログインの印を用意して、アプリを起動する
+        run: |
+          npx tsx scripts/zap/prepare.ts "$RUNNER_TEMP/cookie"
+          npx tsx scripts/zap/serve.ts > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null "$TARGET/robots.txt" && exit 0
+            sleep 2
+          done
+          tail -50 "$RUNNER_TEMP/server.log"
+          exit 1
+      # 「ログインして検査したつもりが、ログイン画面だけだった」を防ぐ。検査の後にも、同じ確認をする。
+      - name: ログインの印で、管理者の画面が開けることを確かめる (検査の前)
+        run: |
+          curl -sf -H "Cookie: $(cat "$RUNNER_TEMP/cookie")" "$TARGET/admin/masters/rooms" | grep -q "展示室"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$TARGET/admin/masters/rooms")" != "200"
+      - name: ZAP を取得する
+        run: |
+          docker pull -q "$ZAP_IMAGE"
+          mkdir -p "$RUNNER_TEMP/zap"
+          cp .zap/baseline.conf "$RUNNER_TEMP/zap/"
+          # コンテナの中の利用者が、報告を書けるようにする (このフォルダだけを渡す)
+          chmod 777 "$RUNNER_TEMP/zap"
+      # 終了の値: 0 = 指摘なし、2 = WARN だけ (通す)。1 = FAIL の規則に当たった、3 以上 = 検査の失敗。
+      - name: ZAP の baseline (ログインなし)
+        run: |
+          code=0
+          docker run --rm --network=host -v "$RUNNER_TEMP/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-baseline.py -t "$TARGET" -c baseline.conf -J anonymous.json -T 10 | tee "$RUNNER_TEMP/anonymous.log" || code=$?
+          echo "::notice title=ZAP ログインなし 範囲::$(grep -m1 '^Total of' "$RUNNER_TEMP/anonymous.log" || echo '件数の行がありません'), 終了の値 $code"
+          npx tsx scripts/zap/report.ts "$RUNNER_TEMP/zap/anonymous.json" "ログインなし"
+          test "$code" = 0 || test "$code" = 2
+        shell: bash
+      - name: ZAP の baseline (管理者でログイン)
+        run: |
+          export ZAP_AUTH_HEADER=Cookie
+          export ZAP_AUTH_HEADER_VALUE="$(cat "$RUNNER_TEMP/cookie")"
+          export ZAP_AUTH_HEADER_SITE=localhost
+          code=0
+          docker run --rm --network=host -v "$RUNNER_TEMP/zap:/zap/wrk:rw" \
+            -e ZAP_AUTH_HEADER -e ZAP_AUTH_HEADER_VALUE -e ZAP_AUTH_HEADER_SITE "$ZAP_IMAGE" \
+            zap-baseline.py -t "$TARGET" -c baseline.conf -J admin.json -T 10 | tee "$RUNNER_TEMP/admin.log" || code=$?
+          echo "::notice title=ZAP 管理者 範囲::$(grep -m1 '^Total of' "$RUNNER_TEMP/admin.log" || echo '件数の行がありません'), 終了の値 $code"
+          npx tsx scripts/zap/report.ts "$RUNNER_TEMP/zap/admin.json" "管理者でログイン"
+          test "$code" = 0 || test "$code" = 2
+        shell: bash
+      - name: ログインが、検査の最後まで有効だったことを確かめる
+        if: always()
+        run: |
+          curl -sf -H "Cookie: $(cat "$RUNNER_TEMP/cookie")" "$TARGET/admin/masters/rooms" > /dev/null \
+            || { echo "::warning::検査の途中でログインが切れた可能性があります"; exit 1; }
 
   # 脆弱性の検査 (テスト方針 段階 A): npm audit の高以上の指摘で失敗にする。
   # 修正版がないなどで通す指摘は、scripts/audit-gate.mjs の例外の一覧に、理由つきで書く。
