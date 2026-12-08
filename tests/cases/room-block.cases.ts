@@ -177,6 +177,21 @@ export const BLOCK_CASES = defineCases([
     review: null,
   },
   {
+    id: "T-BLK-013",
+    title: "一部の枠だけが範囲に入る承認済みの予約も数える",
+    refs: ["R4-10", "MW301", "S11", "S13"],
+    priority: "高",
+    kind: "結合",
+    precondition:
+      "展示室の 11/16 に承認済みの予約が 3 件: 1限後半〜2限前半、2限後半〜3限前半、3限後半",
+    input:
+      "11/16 の 2限だけを設定する。S13 の一覧の件数と、そこから開く S11 の絞り込みを読む",
+    expected:
+      "MW301 の件数は 2 件。S13 の件数も 2 件。S11 に出るのは、2限にかかる 2 件だけ",
+    specStatus: "確定",
+    review: null,
+  },
+  {
     id: "T-BLK-012",
     title: "解除の確認の窓が出る",
     refs: ["MC301", "MI302", "S13", "テスト設計書 4-4 T-BLK-007"],

@@ -4,6 +4,7 @@ import {
   determineRole,
   evaluateMicrosoftProfile,
   parseTenantIdList,
+  authTimeFromClaim,
   isFreshSession,
   isLoginPermitted,
   parseDomainList,
@@ -284,8 +285,43 @@ describe("safeRedirectPath", () => {
   });
 });
 
+describe("authTimeFromClaim", () => {
+  it("reads whole seconds since 1970", () => {
+    expect(authTimeFromClaim(1794272400)?.getTime()).toBe(1794272400000);
+  });
+
+  it("refuses everything else", () => {
+    for (const value of [
+      undefined,
+      null,
+      "1794272400",
+      0,
+      -1,
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      1e20,
+      {},
+    ]) {
+      expect(authTimeFromClaim(value), String(value)).toBeNull();
+    }
+  });
+});
+
 describe("isFreshSession (re-authentication within 5 minutes)", () => {
   const now = new Date("2026-10-28T03:00:00Z");
+
+  it("treats an unknown time as stale", () => {
+    expect(isFreshSession(null, now)).toBe(false);
+    expect(isFreshSession(undefined, now)).toBe(false);
+  });
+
+  it("allows Microsoft's clock to be up to 60 seconds ahead, not more", () => {
+    expect(isFreshSession(new Date("2026-10-28T03:01:00Z"), now)).toBe(true);
+    expect(isFreshSession(new Date("2026-10-28T03:01:00.001Z"), now)).toBe(
+      false,
+    );
+  });
 
   it("is fresh within 5 minutes of sign-in", () => {
     expect(isFreshSession(new Date("2026-10-28T02:56:00Z"), now)).toBe(true);
@@ -296,7 +332,7 @@ describe("isFreshSession (re-authentication within 5 minutes)", () => {
     expect(isFreshSession(new Date("2026-10-28T02:00:00Z"), now)).toBe(false);
   });
 
-  it("treats a future creation time as stale (clock skew is not trusted)", () => {
+  it("treats a time far in the future as stale", () => {
     expect(isFreshSession(new Date("2026-10-28T03:10:00Z"), now)).toBe(false);
   });
 

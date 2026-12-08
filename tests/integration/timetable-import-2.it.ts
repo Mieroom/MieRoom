@@ -414,6 +414,30 @@ describe("予約・使用止め・休み・行事との関係(R4-12、R3-10)", (
     ]);
   });
 
+  it("T-IMP-026b 一部の枠だけが授業と重なる承認済みの予約も、MW402 の件数に数える", async () => {
+    // 1限後半(授業と重なる)と 2限前半(重ならない)を続けて取った予約
+    const book = (date: string, slots: number[]) =>
+      testDb().reservation.create({
+        data: {
+          roomId: ID.roomFree,
+          date: textToDateColumn(date),
+          purpose: "自習",
+          status: "APPROVED",
+          applicantId: USERS.student.id,
+          applicantName: USERS.student.name,
+          slots: { create: slots.map((slot) => ({ slot })) },
+        },
+      });
+    await book("2026-11-16", [2, 3]);
+    await book("2026-11-17", [3]); // 重ならない
+    const { view } = await runCheck([nov()]);
+    expect(view.ok).toBe(true);
+    expect(issueOf(view.files[0], "MW402")).toMatchObject({
+      level: "warning",
+      message: MESSAGES.MW402(1),
+    });
+  });
+
   it("T-IMP-027 使用止めと重なる授業は、取り込める。MW403(件数)", async () => {
     await testDb().roomBlock.create({
       data: {

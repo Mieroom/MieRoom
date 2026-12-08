@@ -9,11 +9,15 @@ import { getAuth } from "@/lib/server/auth";
 // can only be a path on this site.
 export async function signInWithMicrosoft(formData: FormData) {
   const next = safeRedirectPath(String(formData.get("next") ?? ""));
+  // Before a deletion (ME006), Microsoft must ask for the credentials again.
+  // Only the screen asks for it; the server still checks auth_time itself.
+  const reauth = formData.get("reauth") === "1";
   const result = await getAuth().api.signInSocial({
     body: {
       provider: "microsoft",
       callbackURL: next,
       errorCallbackURL: "/login",
+      ...(reauth ? { additionalParams: { prompt: "login" } } : {}),
     },
     headers: await headers(),
   });

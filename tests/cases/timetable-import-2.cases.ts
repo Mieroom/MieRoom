@@ -215,6 +215,19 @@ export const TIMETABLE_IMPORT_2_CASES = defineCases([
     review: null,
   },
   {
+    id: "T-IMP-026b",
+    title: "一部の枠だけが授業と重なる承認済みの予約も、件数に数える",
+    refs: ["R4-12", "R3-1", "MW402"],
+    priority: "高",
+    kind: "結合",
+    precondition:
+      "展示室に承認済みの予約が 2 件: 11/16 の 1限後半〜2限前半、11/17 の 2限前半",
+    input: "正しい 11 月のファイル(授業は 1限)を「確認する」",
+    expected: "ok で、MW402(1 件)。11/16 の予約だけを数える",
+    specStatus: "確定",
+    review: null,
+  },
+  {
     id: "T-IMP-027",
     title: "使用止めと重なる授業は、取り込める。件数を警告する",
     refs: ["R4-12", "MW403", "テスト設計書 4-5 T-IMP-027"],

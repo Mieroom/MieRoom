@@ -61,7 +61,9 @@ describe("時限と枠 (R3-1)", () => {
   });
 
   it("時限の値の検証", () => {
-    expect(parsePeriodNo("3")).toBe(3);
+    // 1限〜4限は、どれも受け付ける(S04 の時限)
+    expect(["1", "2", "3", "4"].map(parsePeriodNo)).toEqual([1, 2, 3, 4]);
+    expect(parsePeriodNo("0")).toBeNull();
     expect(parsePeriodNo("5")).toBeNull();
     expect(parsePeriodNo("abc")).toBeNull();
     expect(parsePeriodNo(undefined)).toBeNull();

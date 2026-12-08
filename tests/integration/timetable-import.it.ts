@@ -58,6 +58,7 @@ import {
   csvFile,
   issueOf,
   monthCells,
+  monthRows,
   upload,
   utf8,
   type ApplyBody,
@@ -330,6 +331,21 @@ describe("マスタとの突き合わせ(ME408〜ME410、MW401)", () => {
     );
     expect(view.ok).toBe(false);
   });
+
+  it("T-IMP-014c 終了年度が対象月の年度と同じクラスは、まだ存在する(ME408 を出さない)。3 月も同じ年度", async () => {
+    await addClass("今年度で終わるクラス", 2025, 2026);
+    const file = (month: string) =>
+      csvFile("a.csv", monthRows({ month, className: "今年度で終わるクラス" }));
+    const november = await runCheck([file("2026-11")]);
+    expect(november.view.files[0].issues).toEqual([]);
+    expect(november.view.ok).toBe(true);
+
+    // 2027 年 3 月は、2026 年度(R2-2)
+    at("2027-02-10T10:00");
+    const march = await runApply([file("2027-03")]);
+    expect(issueOf(march.body.view.files[0], "ME408")).toBeUndefined();
+    expect(march.body.kind).toBe("imported");
+  });
 });
 
 describe("上限(ME418。08章 8-2)", () => {
@@ -415,6 +431,29 @@ describe("上限(ME418。08章 8-2)", () => {
     expect(response.status).toBe(413);
     expect(await response.json()).toEqual({ message: MESSAGES.ME418 });
     expect(await counts()).toEqual(EMPTY);
+  });
+
+  it("T-IMP-020f どのファイルも正しくても、数が 51 個なら、何も取り込まない(全体のエラーだけで止まる)", async () => {
+    const names = Array.from(
+      { length: MAX_FILES + 1 },
+      (_, i) => `上限クラス${i + 1}`,
+    );
+    for (const name of names) await addClass(name);
+    const files = names.map((name, i) =>
+      csvFile(`f${i}.csv`, monthCells(CLOSURES, name)),
+    );
+
+    const { body } = await runApply(files);
+    // ファイルには 1 件もエラーがない
+    expect(body.view.files.filter((f) => f.verdict === "error")).toEqual([]);
+    expect(body.view.general.map((g) => g.code)).toEqual(["ME418"]);
+    expect(body.view.ok).toBe(false);
+    expect(body.kind).toBe("invalid");
+    expect(await counts()).toEqual(EMPTY);
+
+    const exact = await runCheck(files.slice(0, MAX_FILES));
+    expect(exact.view.general).toEqual([]);
+    expect(exact.view.ok).toBe(true);
   });
 });
 

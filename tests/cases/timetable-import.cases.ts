@@ -166,6 +166,20 @@ export const TIMETABLE_IMPORT_CASES = defineCases([
     review: null,
   },
   {
+    id: "T-IMP-014c",
+    title: "終了年度が対象月の年度と同じクラスは、取り込める",
+    refs: ["R5-4", "R2-2", "ME408"],
+    priority: "高",
+    kind: "結合",
+    precondition:
+      "クラス「今年度で終わるクラス」(開始 2025・終了 2026 年度)がマスタにある",
+    input:
+      "2026 年 11 月のファイルを「確認する」。「いま」を 2027/2/10 にして、2027 年 3 月のファイルを「取り込む」",
+    expected: "どちらも ME408 は出ない。11 月は指摘なしで ok。3 月は取り込める",
+    specStatus: "確定",
+    review: null,
+  },
+  {
     id: "T-IMP-020a",
     title: "ファイルが 51 個なら断る。50 個までは数では断らない",
     refs: ["08章 8-2", "ME418", "テスト設計書 4-5 T-IMP-020"],
@@ -228,6 +242,20 @@ export const TIMETABLE_IMPORT_CASES = defineCases([
     precondition: "なし",
     input: "約 1MB のファイル 5 個(合計約 5MB)を「確認する」",
     expected: "413 と、ME418 の文言。DB は何も変わらない",
+    specStatus: "確定",
+    review: null,
+  },
+  {
+    id: "T-IMP-020f",
+    title: "どのファイルも正しくても、数が上限を超えれば、何も取り込まない",
+    refs: ["R3-2", "08章 8-2", "ME418"],
+    priority: "高",
+    kind: "結合",
+    precondition:
+      "クラスを 51 個足し、クラスごとの正しい 11 月のファイルを作る",
+    input: "51 個を「取り込む」。続けて、50 個を「確認する」",
+    expected:
+      "51 個: ファイルのエラーは 0 件で、全体のエラー ME418。取り込まれず、DB は何も変わらない。50 個: 全体のエラーはなく ok",
     specStatus: "確定",
     review: null,
   },

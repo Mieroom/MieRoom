@@ -163,3 +163,16 @@ describe("期限切れの表示(R4-6)", () => {
     ).toBe("PENDING");
   });
 });
+
+describe("自分の予約の並び(S07)", () => {
+  it("T-RSV-024 最後の枠の終了時刻ちょうどで「終わった予約」に移る。どの予約も 1 回だけ出る", async () => {
+    const first = await reserve("APPROVED", [1]); // 1限前半 9:15〜10:00
+    const next = await reserve("APPROVED", [3]); // 2限前半 11:00〜11:45
+    const order = async (now: string) =>
+      (await listMyReservations(USERS.student.id, DAY, at(now), 1)).rows.map(
+        (row) => row.id,
+      );
+    expect(await order("2026-11-16T09:59")).toEqual([first, next]);
+    expect(await order("2026-11-16T10:00")).toEqual([next, first]);
+  });
+});
