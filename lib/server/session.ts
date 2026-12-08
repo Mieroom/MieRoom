@@ -100,20 +100,20 @@ export async function requireRole(role: Role): Promise<CurrentUser> {
 }
 
 /**
- * For the deletion screen (S26): the sign-in must be within the last 5 minutes.
- * Better Auth keeps session.createdAt fixed while a session is extended.
+ * For the deletion screen (S26): Microsoft must have checked the person within
+ * the last 5 minutes (the session's authTime, not the time it was created).
  */
 export async function requireFreshSession(): Promise<void> {
   const session = await getAuth().api.getSession({ headers: await headers() });
   if (!session) throw new ForbiddenError();
-  if (!isFreshSession(new Date(session.session.createdAt), new Date())) {
+  if (!isFreshSession(session.session.authTime, new Date())) {
     throw new Error("ME006");
   }
 }
 
-/** True when the signed-in user signed in less than 5 minutes ago (S26 再認証, 3-4). */
+/** True when the person proved who they are less than 5 minutes ago (S26 再認証, 3-4). */
 export async function hasFreshSession(): Promise<boolean> {
   const session = await getAuth().api.getSession({ headers: await headers() });
   if (!session) return false;
-  return isFreshSession(new Date(session.session.createdAt), new Date());
+  return isFreshSession(session.session.authTime, new Date());
 }

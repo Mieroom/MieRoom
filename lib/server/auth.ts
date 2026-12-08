@@ -2,7 +2,11 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
-import { evaluateMicrosoftProfile, isLoginPermitted } from "@/lib/auth/policy";
+import {
+  authTimeFromClaim,
+  evaluateMicrosoftProfile,
+  isLoginPermitted,
+} from "@/lib/auth/policy";
 import {
   providerCredentialFields,
   sessionTrackingFields,
@@ -17,6 +21,10 @@ const SESSION_SECONDS = 60 * 60 * 24;
 function createAuth() {
   const env = getEnv();
   const db = getDb();
+  // The auth_time of the sign-in being handled, passed from the check of the
+  // claims (validateUserInfo) to the creation of the session. Keyed by the
+  // request itself, so one person's value can never reach another's session.
+  const authTimes = new WeakMap<Request, Date>();
 
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
@@ -39,13 +47,25 @@ function createAuth() {
     session: {
       expiresIn: SESSION_SECONDS,
       disableSessionRefresh: true,
+      // input: false — nobody can set it through the API (update-session).
+      additionalFields: {
+        authTime: { type: "date", required: false, input: false },
+      },
     },
     // What we keep from a sign-in is decided in lib/auth/privacy.ts. IP tracking
     // itself stays on (Better Auth's rate limit needs it); only the stored copy
     // in the session row is emptied.
     databaseHooks: {
       session: {
-        create: { before: async () => ({ data: sessionTrackingFields() }) },
+        create: {
+          before: async (_session, context) => ({
+            data: {
+              ...sessionTrackingFields(),
+              authTime:
+                (context?.request && authTimes.get(context.request)) ?? null,
+            },
+          }),
+        },
       },
       account: {
         create: { before: async () => ({ data: providerCredentialFields() }) },
@@ -89,7 +109,7 @@ function createAuth() {
     user: {
       // Runs on every Microsoft sign-in (new user, existing user, account link)
       // with the fresh claims, and fails closed.
-      validateUserInfo: async ({ source }) => {
+      validateUserInfo: async ({ source }, context) => {
         if (
           source.method !== "oauth" ||
           source.oauth?.providerId !== "microsoft"
@@ -102,15 +122,10 @@ function createAuth() {
         });
         if (!decision.ok) return { error: decision.code };
 
-        // 一時的な確認(T-SEC-008)。確認が済んだら消す。出すのは型と経過秒数だけ。
-        const authTime = source.oauth.profile?.auth_time;
-        console.log(
-          "auth_time check",
-          typeof authTime,
-          typeof authTime === "number"
-            ? Math.floor(Date.now() / 1000) - authTime
-            : null,
-        );
+        const authTime = authTimeFromClaim(source.oauth.profile?.auth_time);
+        if (context?.request && authTime) {
+          authTimes.set(context.request, authTime);
+        }
 
         const allowedEmails =
           env.APP_ENV === "development"

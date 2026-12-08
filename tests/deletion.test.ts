@@ -205,7 +205,7 @@ describe("名前の入力 (R5-7 4)", () => {
 });
 
 describe("再認証 (3-4)", () => {
-  it("5分以内にログインし直していること。ちょうど5分は古い", () => {
+  it("本人確認から5分以内であること。ちょうど5分は古い。時計のずれは60秒まで", () => {
     const signedIn = new Date("2026-11-10T00:00:00Z");
     expect(isFreshSession(signedIn, new Date("2026-11-10T00:04:59Z"))).toBe(
       true,
@@ -213,7 +213,10 @@ describe("再認証 (3-4)", () => {
     expect(isFreshSession(signedIn, new Date("2026-11-10T00:05:00Z"))).toBe(
       false,
     );
-    expect(isFreshSession(signedIn, new Date("2026-11-09T23:59:59Z"))).toBe(
+    expect(isFreshSession(signedIn, new Date("2026-11-09T23:59:00Z"))).toBe(
+      true,
+    );
+    expect(isFreshSession(signedIn, new Date("2026-11-09T23:58:59Z"))).toBe(
       false,
     );
   });

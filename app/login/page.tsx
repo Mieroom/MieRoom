@@ -20,6 +20,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
     <LoginView
       message={loginErrorMessage(error)}
       next={next}
+      reauth={error === "ME006"}
       action={signInWithMicrosoft}
     />
   );

@@ -7,10 +7,13 @@ import { Icon } from "@/components/ui/icon";
 export function LoginView({
   message,
   next,
+  reauth = false,
   action,
 }: {
   message: string | null;
   next: string;
+  /** Signing in again before a deletion (ME006). */
+  reauth?: boolean;
   action?: ComponentProps<"form">["action"];
 }) {
   return (
@@ -34,6 +37,7 @@ export function LoginView({
         )}
         <form action={action}>
           <input type="hidden" name="next" value={next} />
+          {reauth && <input type="hidden" name="reauth" value="1" />}
           <Button type="submit" variant="navy" size="lg">
             <Icon name="shield" />
             Microsoftでログイン

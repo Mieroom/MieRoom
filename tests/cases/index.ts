@@ -5,6 +5,7 @@ import { EXPORT_CASES } from "./export.cases";
 import { GATEWAY_CASES } from "./gateway.cases";
 import { GATEWAY_LIVENESS_CASES } from "./gateway-liveness.cases";
 import { INPUT_CASES } from "./input.cases";
+import { REAUTH_CASES } from "./reauth.cases";
 import { LINK_CLOSURE_CASES } from "./links-closures.cases";
 import { MASTER_CASES } from "./masters.cases";
 import { SCENARIO_CASES } from "./scenarios.cases";
@@ -44,4 +45,5 @@ export const ALL_CASES: readonly TestCase[] = [
   ...APPROVAL_WARNING_CASES,
   ...ROLE_CASES,
   ...INPUT_CASES,
+  ...REAUTH_CASES,
 ];

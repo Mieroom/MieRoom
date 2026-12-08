@@ -190,14 +190,34 @@ export function safeRedirectPath(
 
 export const REAUTH_WINDOW_MS = 5 * 60 * 1000;
 
+/** How far ahead of our clock Microsoft's clock may be. */
+export const REAUTH_CLOCK_SKEW_MS = 60 * 1000;
+
 /**
- * Re-authentication (削除管理 S26): the session must have been created
- * within the last 5 minutes. The session's createdAt does not move when the
- * session is extended, so it tells when the person really signed in.
+ * The auth_time claim of the ID token (seconds since 1970) as a date, or null
+ * when it is missing or is not a plain positive whole number.
  */
-export function isFreshSession(createdAt: Date, now: Date): boolean {
-  const created = createdAt.getTime();
-  if (Number.isNaN(created)) return false;
-  const age = now.getTime() - created;
-  return age >= 0 && age < REAUTH_WINDOW_MS;
+export function authTimeFromClaim(value: unknown): Date | null {
+  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
+    return null;
+  }
+  const date = new Date(value * 1000);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * Re-authentication (削除管理 S26): Microsoft must have checked the person
+ * within the last 5 minutes. A new session alone proves nothing, because a
+ * browser that is still signed in to Microsoft gets one without any input.
+ * Unknown (null) is never fresh.
+ */
+export function isFreshSession(
+  authTime: Date | null | undefined,
+  now: Date,
+): boolean {
+  if (!authTime) return false;
+  const checked = authTime.getTime();
+  if (Number.isNaN(checked)) return false;
+  const age = now.getTime() - checked;
+  return age >= -REAUTH_CLOCK_SKEW_MS && age < REAUTH_WINDOW_MS;
 }
