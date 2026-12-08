@@ -1,9 +1,8 @@
 import { defineCases } from "./schema";
 
 // 削除の前の再認証(T-SEC-008)のテストケース台帳。期待値は、外部設計書(3-4、R5-7 の 5、06-3 の S26、
-// 14-15 の「必ず入力し直させる指定」)と、2026-12-08 の決定(本人確認の時刻から 5 分。時計のずれは 60 秒まで)
+// 14-15 の「必ず入力し直させる指定」)と、2026-12-08 の決定(14-28。本人確認の時刻から 5 分。時計のずれは 60 秒まで)
 // から書いた。ログインの部品は本物で、Microsoft の応答だけを差し替える。
-// 決定は、まだ外部設計書に反映していないので、条件付き。
 const SEED =
   "空の DB。時間割管理者(INITIAL_ADMIN_EMAIL)の学校のアカウント。基準の「いま」は 2026-11-10(火)10:00 JST";
 
@@ -15,13 +14,13 @@ const reauth = (
 ) => ({
   id,
   title,
-  refs: ["3-4", "R5-7 の 5", "S26 再認証", "14-15"],
+  refs: ["3-4", "R5-7 の 5", "S26 再認証", "14-28"],
   priority: "高" as const,
   kind: "結合" as const,
   precondition: SEED,
   input,
   expected,
-  specStatus: "条件付き" as const,
+  specStatus: "確定" as const,
   review: null,
 });
 

@@ -270,6 +270,21 @@ export const RESERVATION_APPLY_CASES = defineCases([
     review: null,
   },
   {
+    id: "T-RSV-024",
+    title:
+      "自分の予約は、最後の枠の終了時刻で「終わった予約」に移り、1 回だけ出る",
+    refs: ["S07", "06-1", "R3-1"],
+    priority: "中",
+    kind: "結合",
+    precondition: "学生の承認済みの予約が 2 件: 11/16 の 1限前半と 2限前半",
+    input:
+      "「いま」を 11/16 09:59 と 10:00(1限前半の終了)にして、自分の予約を読む",
+    expected:
+      "09:59 は 1限前半・2限前半の順。10:00 は 2限前半(これから)、1限前半(終わった)の順。どちらも 2 件だけ",
+    specStatus: "条件付き",
+    review: null,
+  },
+  {
     id: "T-AUTH-001",
     title:
       "ログインが要る入り口 27 か所で、未ログインは 401(ME005)。何も実行しない",

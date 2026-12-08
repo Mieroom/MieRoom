@@ -42,6 +42,8 @@ import { POST as apply } from "@/app/(main)/reservations/apply/route";
 import { POST as approve } from "@/app/(main)/teacher/reservations/approve/route";
 import { POST as createBlock } from "@/app/(main)/teacher/blocks/create/route";
 import { POST as releaseBlock } from "@/app/(main)/teacher/blocks/release/route";
+import { findBlock, listBlocks } from "@/lib/server/queries/blocks";
+import { listTeacherRows } from "@/lib/server/queries/review";
 
 const HOST = "mieroom.example";
 const DAY = "2026-11-16"; // 月曜
@@ -296,6 +298,47 @@ describe("重なる予約・授業は、数えるだけで、変えない(MW301�
     });
     expect(await db.lesson.count()).toBe(3);
     expect(await db.lesson.count({ where: { cancelled: true } })).toBe(1);
+  });
+
+  it("T-BLK-013 一部の枠だけが範囲に入る承認済みの予約も数える(MW301、S13 の件数、S11 の絞り込み)", async () => {
+    const book = async (slots: number[]) =>
+      (
+        await testDb().reservation.create({
+          data: {
+            roomId: ID.roomFree,
+            date: textToDateColumn(DAY),
+            purpose: "自習",
+            status: "APPROVED",
+            applicantId: USERS.student.id,
+            applicantName: USERS.student.name,
+            slots: { create: slots.map((slot) => ({ slot })) },
+          },
+          select: { id: true },
+        })
+      ).id;
+    const first = await book([2, 3]); // 1限後半 + 2限前半: あとの枠だけが 2限
+    const second = await book([4, 5]); // 2限後半 + 3限前半: 前の枠だけが 2限
+    await book([6]); // 3限後半: 範囲の外
+
+    const response = await block({ startPeriod: 2, endPeriod: 2 });
+    expect(await response.json()).toEqual({
+      notice: "MI301",
+      reservations: 2,
+      lessons: 0,
+    });
+
+    const now = new Date();
+    const [row] = await listBlocks("2026-11-10", now);
+    expect(row.overlapReservations).toBe(2);
+
+    const range = await findBlock(row.id);
+    const list = await listTeacherRows(
+      { status: null, start: DAY, end: DAY, roomId: null, block: range },
+      "2026-11-10",
+      now,
+      1,
+    );
+    expect(list.rows.map((r) => r.id).sort()).toEqual([first, second].sort());
   });
 
   it("T-BLK-006 承認待ちは、使用止めのあとに承認できない(ME203)", async () => {
