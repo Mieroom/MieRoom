@@ -78,6 +78,7 @@ export const INPUT_CASES = defineCases([
     expected: "400 番台で拒否する。DB は変わらない",
     specStatus: "確定",
     review: null,
+    issues: [100],
   },
   {
     id: "T-INP-017",
