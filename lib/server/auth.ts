@@ -102,6 +102,16 @@ function createAuth() {
         });
         if (!decision.ok) return { error: decision.code };
 
+        // 一時的な確認(T-SEC-008)。確認が済んだら消す。出すのは型と経過秒数だけ。
+        const authTime = source.oauth.profile?.auth_time;
+        console.log(
+          "auth_time check",
+          typeof authTime,
+          typeof authTime === "number"
+            ? Math.floor(Date.now() / 1000) - authTime
+            : null,
+        );
+
         const allowedEmails =
           env.APP_ENV === "development"
             ? (await db.allowedEmail.findMany({ select: { email: true } })).map(
