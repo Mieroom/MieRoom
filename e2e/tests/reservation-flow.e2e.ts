@@ -63,14 +63,13 @@ test("T-SC-001 学生が申請し、先生が承認すると、学生の予約�
     await expect(s.getByText(PEOPLE.teacher.name).first()).toBeVisible();
     await expect(s.getByText("承認待ち")).toHaveCount(0);
 
-    // 5. 空き教室: 同じ日・1限で、展示室のカードは前半・後半とも「予約済み」。ほかの教室(101)は予約済みではない
+    // 5. 空き教室: 同じ日・1限で、展示室の 1限の前半・後半は「予約済み」。ほかの教室(101)は予約済みではない
     await s.goto(`/rooms?date=${DATE}&period=1&all=1`);
     const cardOf = (name: string) =>
       s
-        .locator("div.flex-col", {
-          has: s.getByText(name, { exact: true }),
-        })
-        .last(); // いちばん内側 (その教室のカード)
+        .getByRole("row")
+        .filter({ has: s.getByText(name, { exact: true }) })
+        .locator("td:nth-child(2), td:nth-child(3)"); // 1限の前半・後半
     await expect(cardOf(WORLD_NAMES.room).getByText("予約済み")).toHaveCount(2);
     await expect(
       cardOf(WORLD_NAMES.homeRoom).getByText("予約済み"),
