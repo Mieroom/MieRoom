@@ -228,10 +228,11 @@ export function AppShell({
       </aside>
 
       <div className="min-w-0">
-        {/* Phones only: the button that opens the menu, and the screen's name. From sm
-            the menu is always in view and today, the role and ログアウト sit under it,
-            so there is no band. */}
-        <header className="flex h-14 items-center gap-3 border-b border-line bg-white px-4 sm:hidden print:hidden">
+        {/* Phones only: the button that opens the menu, and the screen's name. It stays
+            at the top while the page scrolls (z-20: above sticky table cells, below the
+            open menu). From sm the menu is always in view and today, the role and
+            ログアウト sit under it, so there is no band. */}
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-white px-4 sm:hidden print:hidden">
           <button
             type="button"
             aria-label="メニューを開く"
