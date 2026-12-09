@@ -21,6 +21,7 @@ import {
 } from "@/lib/nav";
 import { Icon } from "@/components/ui/icon";
 import { Brand } from "./brand";
+import { BrandMark } from "./brand-mark";
 
 // 共通のレイアウト (外部設計書 5-2). The name of the person is not shown after login.
 // The role only decides what is offered here; pages check it again on the server.
@@ -216,8 +217,8 @@ export function AppShell({
       </aside>
 
       <div className="min-w-0">
-        {/* Phones only: the screen's name, with the button that opens the menu (学生:
-            ログアウト instead, as there is no menu to hold it). It stays at the top
+        {/* Phones only: the brand, the role and ログアウト, plus the button that opens
+            the menu (先生 and 時間割管理者; 学生 has the bottom bar). It stays at the top
             while the page scrolls (z-20: above sticky table cells, below the open
             menu). From sm the menu is always in view and today, the role and ログアウト
             sit under it, so there is no band. */}
@@ -233,20 +234,34 @@ export function AppShell({
               <Icon name="menu" />
             </button>
           )}
-          <div className="truncate text-sm font-semibold text-ink">
-            {current?.label ?? "ミエルーム"}
+          <div className="flex min-w-0 items-center gap-2">
+            <BrandMark />
+            <span className="truncate text-[17px] font-bold tracking-wide text-navy">
+              ミエルーム
+            </span>
           </div>
-          {bottomBar && !sampleScreenId && (
-            <button
-              type="button"
-              aria-label="ログアウト"
-              title="ログアウト"
-              onClick={() => setConfirmSignOut(true)}
-              className="ml-auto inline-grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-white hover:bg-[#f6f8fc]"
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <span
+              aria-hidden="true"
+              className={`grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#e8ecff] text-xs font-bold text-navy ${bottomBar ? "" : "max-[389px]:hidden"}`}
             >
-              <Icon name="logout" />
-            </button>
-          )}
+              {ROLE_LABEL[role][0]}
+            </span>
+            <span className="whitespace-nowrap text-xs">
+              {ROLE_LABEL[role]}
+            </span>
+            {!sampleScreenId && (
+              <button
+                type="button"
+                aria-label="ログアウト"
+                title="ログアウト"
+                onClick={() => setConfirmSignOut(true)}
+                className="inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-white hover:bg-[#f6f8fc]"
+              >
+                <Icon name="logout" />
+              </button>
+            )}
+          </div>
         </header>
         {/* max-sm pb: room for the bottom bar, so the last lines are not under it. */}
         <main
@@ -261,7 +276,7 @@ export function AppShell({
       </div>
 
       {/* Icons only; each link keeps the screen's name for screen readers, and the
-          band above shows the name of the open screen. */}
+          the open screen is marked in the bar or the menu. */}
       {bottomBar && (
         <nav
           aria-label="下のメニュー"
