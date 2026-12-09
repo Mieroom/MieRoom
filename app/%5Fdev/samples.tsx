@@ -55,7 +55,6 @@ import {
 import { checkApplicationDate } from "@/lib/domain/reservation-rules";
 import {
   ALL_FREE,
-  filterRooms,
   type RoomKind,
   type RoomRow,
 } from "@/lib/domain/room-status";
@@ -500,7 +499,6 @@ export function sampleFor(
       const date = isSchoolDate(requestedDate) ? requestedDate : today;
       const periodNo =
         parsePeriodNo(one(params.period)) ?? defaultPeriodNo(minutes);
-      const onlyFree = one(params.all) !== "1";
       return {
         menuId: "s04",
         element: (
@@ -508,9 +506,7 @@ export function sampleFor(
             date={date}
             today={today}
             periodNo={periodNo}
-            onlyFree={onlyFree}
-            layout={one(params.layout) === "table" ? "table" : "cards"}
-            rooms={filterRooms(ROOMS, { periodNo, onlyFree })}
+            rooms={ROOMS}
             undecidedClasses={["医療情報1年"]}
             canApply={checkApplicationDate(date, now, []).ok}
             basePath={base}

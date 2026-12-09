@@ -1,29 +1,22 @@
 import Form from "next/form";
+import Link from "next/link";
 import { Fragment } from "react";
 import { AutoSubmitInput, AutoSubmitSelect } from "@/components/ui/auto-submit";
-import { LinkButton } from "@/components/ui/button";
 import { filterFieldClass, filterSelectClass } from "@/components/ui/form";
 import {
   Badge,
   Callout,
-  Card,
   EmptyState,
   FilterBar,
   Footnote,
   PageHeading,
-  Segmented,
   SubText,
   TableWrap,
   Td,
   Th,
   type BadgeKind,
 } from "@/components/ui/parts";
-import {
-  PERIODS,
-  SLOTS,
-  slotsOfPeriod,
-  type PeriodNo,
-} from "@/lib/domain/periods";
+import { PERIODS, SLOTS, type PeriodNo } from "@/lib/domain/periods";
 import {
   slotStatusLabel,
   type RoomRow,
@@ -73,70 +66,11 @@ function SlotStatusDetail({
   );
 }
 
-/** The rooms of each floor (棟・階), in the order the floors first appear (the list is sorted by room name). */
-function groupByFloor(rooms: RoomRow[]): { floor: string; rooms: RoomRow[] }[] {
-  const floors = new Map<string, RoomRow[]>();
-  for (const room of rooms) {
-    const floor = room.building ?? "";
-    const group = floors.get(floor);
-    if (group) group.push(room);
-    else floors.set(floor, [room]);
-  }
-  return [...floors].map(([floor, group]) => ({ floor, rooms: group }));
-}
-
-function RoomCard({
-  room,
-  periodNo,
-  reserveHref,
-}: {
-  room: RoomRow;
-  periodNo: PeriodNo;
-  reserveHref: string | null;
-}) {
-  const [first, second] = slotsOfPeriod(periodNo);
-  return (
-    <Card className="flex flex-col p-4">
-      <div className="mb-3 flex items-center justify-between gap-1.5">
-        <span className="min-w-0 text-[23px] font-bold tracking-tight">
-          {room.name}
-        </span>
-        {room.building && (
-          <span className="shrink-0 rounded-[5px] bg-[#edf0f5] px-1.5 py-0.5 text-[11px] text-[#586579]">
-            {room.building}
-          </span>
-        )}
-      </div>
-      {/* flex-1: the reserve buttons line up at the bottom of a row of cards. */}
-      <div className="flex-1">
-        {[first, second].map((slot) => (
-          <div
-            key={slot.no}
-            className="mt-1 flex items-start justify-between gap-2"
-          >
-            <span className="shrink-0 py-1 text-[11px] leading-tight text-muted">
-              {slot.half}
-            </span>
-            <SlotStatusDetail status={room.slots[slot.no]} align="end" />
-          </div>
-        ))}
-      </div>
-      {reserveHref && (
-        <LinkButton size="sm" href={reserveHref} className="mt-3">
-          この教室を予約
-        </LinkButton>
-      )}
-    </Card>
-  );
-}
-
 // S04 空き教室
 export function RoomsView({
   date,
   today,
   periodNo,
-  onlyFree,
-  layout,
   rooms,
   undecidedClasses,
   canApply,
@@ -145,20 +79,12 @@ export function RoomsView({
   date: string;
   today: string;
   periodNo: PeriodNo;
-  onlyFree: boolean;
-  layout: "cards" | "table";
   rooms: RoomRow[];
   undecidedClasses: string[];
   /** 申請できる日 (R4-2, R4-3): the reserve button is offered only then. */
   canApply: boolean;
   basePath?: string;
 }) {
-  const state = {
-    date,
-    period: periodNo,
-    all: onlyFree ? null : 1,
-    layout: layout === "table" ? "table" : null,
-  };
   const reserveHref = (roomId: string) =>
     canApply
       ? withQuery("/reservations/new", {
@@ -170,36 +96,13 @@ export function RoomsView({
 
   return (
     <>
-      <PageHeading
-        title="空き教室"
-        actions={
-          <Segmented
-            label="表示方法"
-            items={[
-              {
-                label: "カード",
-                href: withQuery(basePath, { ...state, layout: null }),
-                active: layout === "cards",
-              },
-              {
-                label: "時限表",
-                href: withQuery(basePath, { ...state, layout: "table" }),
-                active: layout === "table",
-              },
-            ]}
-          />
-        }
-      />
+      <PageHeading title="空き教室" />
       <FilterBar>
         {/* Phones and tablets: an even two-column grid. From lg: one row. */}
         <Form
           action={basePath}
           className="grid w-full grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-2 sm:grid-cols-2 lg:flex lg:w-auto lg:flex-wrap lg:items-center lg:gap-2.5"
         >
-          {!onlyFree && <input type="hidden" name="all" value="1" />}
-          {layout === "table" && (
-            <input type="hidden" name="layout" value="table" />
-          )}
           <AutoSubmitInput
             key={date}
             type="date"
@@ -227,24 +130,6 @@ export function RoomsView({
             <button type="submit">絞り込む</button>
           </noscript>
         </Form>
-        <div className="w-full lg:ml-auto lg:w-auto">
-          <Segmented
-            label="空きで絞る"
-            stretch
-            items={[
-              {
-                label: "空きだけ",
-                href: withQuery(basePath, { ...state, all: null }),
-                active: onlyFree,
-              },
-              {
-                label: "すべて",
-                href: withQuery(basePath, { ...state, all: 1 }),
-                active: !onlyFree,
-              },
-            ]}
-          />
-        </div>
       </FilterBar>
 
       {undecidedClasses.length > 0 && (
@@ -258,50 +143,7 @@ export function RoomsView({
       </div>
 
       {rooms.length === 0 ? (
-        <EmptyState
-          title="条件に合う教室がありません"
-          action={
-            <LinkButton href={withQuery(basePath, { date, period: periodNo })}>
-              絞り込みを解除
-            </LinkButton>
-          }
-        />
-      ) : layout === "cards" ? (
-        // One framed block per floor, with the floor as its heading: a floor starts on a new
-        // line, and a floor with more rooms than columns (a narrow screen) wraps inside its frame.
-        <div className="space-y-4">
-          {groupByFloor(rooms).map((group) => {
-            const label = group.floor || "階の指定なし";
-            return (
-              <section
-                key={group.floor}
-                aria-label={label}
-                className="rounded-[11px] border border-line bg-[#f6f8fc] p-3 sm:p-4"
-              >
-                <h2 className="mb-3 flex items-center gap-2 text-[13px] font-bold text-[#14246b]">
-                  <span
-                    aria-hidden="true"
-                    className="h-4 w-1 rounded-sm bg-[#2f6fe4]"
-                  />
-                  {label}
-                  <span className="text-[11px] font-normal text-muted">
-                    {group.rooms.length}教室
-                  </span>
-                </h2>
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6">
-                  {group.rooms.map((room) => (
-                    <RoomCard
-                      key={room.id}
-                      room={room}
-                      periodNo={periodNo}
-                      reserveHref={reserveHref(room.id)}
-                    />
-                  ))}
-                </div>
-              </section>
-            );
-          })}
-        </div>
+        <EmptyState title="表示できる教室がありません" />
       ) : (
         // Fixed, even columns: 教室 + 8 slots of 104px (982px from sm) fit the
         // 1072px content box at 1366. Narrower screens scroll sideways, opening
@@ -337,6 +179,15 @@ export function RoomsView({
                   <Td stickyLeft className="whitespace-normal">
                     <strong>{room.name}</strong>
                     {room.building && <SubText>{room.building}</SubText>}
+                    {reserveHref(room.id) && (
+                      <Link
+                        href={reserveHref(room.id) as string}
+                        aria-label={`${room.name}を予約`}
+                        className="mt-0.5 inline-block py-1 text-xs font-semibold text-brand-dark underline"
+                      >
+                        予約
+                      </Link>
+                    )}
                   </Td>
                   {SLOTS.map((slot) => (
                     <Td

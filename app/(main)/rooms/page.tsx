@@ -4,7 +4,6 @@ import {
   APPLICATION_WINDOW_DAYS,
   checkApplicationDate,
 } from "@/lib/domain/reservation-rules";
-import { filterRooms } from "@/lib/domain/room-status";
 import {
   addDays,
   fiscalYearOfDate,
@@ -33,7 +32,6 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
       : today;
   const periodNo =
     parsePeriodNo(one(params.period)) ?? defaultPeriodNo(schoolMinutes(now));
-  const onlyFree = one(params.all) !== "1";
 
   const [{ rooms, undecidedClasses }, closures] = await Promise.all([
     loadRoomRows(date, fiscalYearOfDate(date)),
@@ -46,9 +44,7 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
       date={date}
       today={today}
       periodNo={periodNo}
-      onlyFree={onlyFree}
-      layout={one(params.layout) === "table" ? "table" : "cards"}
-      rooms={filterRooms(rooms, { periodNo, onlyFree })}
+      rooms={rooms}
       undecidedClasses={undecidedClasses}
       canApply={checkApplicationDate(date, now, closures).ok}
     />

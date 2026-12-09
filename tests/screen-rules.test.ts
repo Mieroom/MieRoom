@@ -14,12 +14,7 @@ import {
   isBusinessDay,
   previousBusinessDay,
 } from "@/lib/domain/reservation-rules";
-import {
-  ALL_FREE,
-  filterRooms,
-  slotStatusLabel,
-  type RoomRow,
-} from "@/lib/domain/room-status";
+import { slotStatusLabel } from "@/lib/domain/room-status";
 import { activeItem, menuFor } from "@/lib/nav";
 import { withQuery } from "@/lib/url";
 
@@ -162,37 +157,8 @@ describe("休み・行事の名前", () => {
   });
 });
 
-describe("空き教室の絞り込み (S04)", () => {
-  const room = (name: string, slots: Partial<RoomRow["slots"]>): RoomRow => ({
-    id: name,
-    name,
-    building: name.startsWith("2") ? "2階" : "6階",
-    kind: name.startsWith("2") ? "HOMEROOM" : "FREE",
-    note: null,
-    slots: { ...ALL_FREE, ...slots },
-  });
+describe("空き教室の状態の表示 (S04)", () => {
   const lesson = { kind: "lesson", className: "A" } as const;
-  const rooms = [
-    room("201", { 1: lesson, 2: lesson }),
-    room("202", { 1: lesson, 2: { kind: "pending" } }),
-    room("601", { 1: { kind: "blocked" }, 2: { kind: "reserved" } }),
-    room("602", {}),
-  ];
-  const names = (filter: Parameters<typeof filterRooms>[1]) =>
-    filterRooms(rooms, filter).map((item) => item.name);
-
-  it("空きだけ: 前半か後半が空きか仮予約あり", () => {
-    expect(names({ periodNo: 1, onlyFree: true })).toEqual(["202", "602"]);
-  });
-
-  it("すべて: 条件は時限と「空きだけ」だけ(分類・フロアの絞り込みはない。2026-12-01)", () => {
-    expect(names({ periodNo: 1, onlyFree: false })).toEqual([
-      "201",
-      "202",
-      "601",
-      "602",
-    ]);
-  });
 
   it("状態の表示名", () => {
     expect(slotStatusLabel({ kind: "free" })).toBe("空き");

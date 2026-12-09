@@ -1,6 +1,6 @@
-import { slotsOfPeriod, type PeriodNo, type SlotNo } from "./periods";
+import type { SlotNo } from "./periods";
 
-// 枠の状態 (外部設計書 R4-1) and the S04 filter. No I/O here.
+// 枠の状態 (外部設計書 R4-1). No I/O here.
 
 export type SlotStatus =
   | { kind: "free" }
@@ -44,27 +44,4 @@ export function slotStatusLabel(status: SlotStatus): string {
     case "blocked":
       return "使用止め";
   }
-}
-
-// S04 filters: the period and 「空きだけ」 only. (The 分類 and フロア filters were removed on
-// 2026-12-01; homerooms are left out of the list itself, in loadRoomRows. 14-20.)
-export type RoomFilter = {
-  periodNo: PeriodNo;
-  onlyFree: boolean;
-};
-
-function isOpen(status: SlotStatus): boolean {
-  return status.kind === "free" || status.kind === "pending";
-}
-
-/** 「空きだけ」: the first or second half of the period is 空き or 仮予約あり (S04). */
-export function filterRooms(
-  rooms: readonly RoomRow[],
-  filter: RoomFilter,
-): RoomRow[] {
-  const [first, second] = slotsOfPeriod(filter.periodNo);
-  return rooms.filter((room) => {
-    if (!filter.onlyFree) return true;
-    return isOpen(room.slots[first.no]) || isOpen(room.slots[second.no]);
-  });
 }
