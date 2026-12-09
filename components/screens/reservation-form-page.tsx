@@ -1,5 +1,5 @@
 import "server-only";
-import { parsePeriodNo } from "@/lib/domain/periods";
+import { parseSlotNo } from "@/lib/domain/periods";
 import { checkApplicationDate } from "@/lib/domain/reservation-rules";
 import {
   addDays,
@@ -64,7 +64,7 @@ export async function ReservationFormPage({
       roomId={roomId}
       date={date}
       today={today}
-      periodNo={parsePeriodNo(one(params.period))}
+      slotNo={parseSlotNo(one(params.slot))}
       check={checkApplicationDate(date, now, closures)}
       basePath={basePath}
       homeroomNotes={homeroomNotes}

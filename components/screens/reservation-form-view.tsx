@@ -2,7 +2,7 @@ import Form from "next/form";
 import { AutoSubmitInput, AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { Field, fieldClass, selectClass } from "@/components/ui/form";
 import { Card, PageHeading } from "@/components/ui/parts";
-import type { PeriodNo } from "@/lib/domain/periods";
+import type { SlotNo } from "@/lib/domain/periods";
 import type { ApplicationCheck } from "@/lib/domain/reservation-rules";
 import type { RoomRow } from "@/lib/domain/room-status";
 import { addDays, formatDate } from "@/lib/domain/school-date";
@@ -35,7 +35,7 @@ export function ReservationFormView({
   roomId,
   date,
   today,
-  periodNo,
+  slotNo,
   check,
   basePath,
   homeroomNotes,
@@ -46,7 +46,7 @@ export function ReservationFormView({
   roomId: string | null;
   date: string;
   today: string;
-  periodNo: PeriodNo | null;
+  slotNo: SlotNo | null;
   check: ApplicationCheck;
   basePath: string;
   /** S12 only: for each slot, the classes behind MW203 */
@@ -64,7 +64,7 @@ export function ReservationFormView({
 
       <Card className="mb-4 p-5 sm:p-6">
         <Form action={basePath} className="grid gap-4 sm:grid-cols-2">
-          {periodNo && <input type="hidden" name="period" value={periodNo} />}
+          {slotNo && <input type="hidden" name="slot" value={slotNo} />}
           <Field label="教室" required>
             <AutoSubmitSelect
               key={roomId ?? "none"}
@@ -115,7 +115,7 @@ export function ReservationFormView({
         }
         roomId={room?.id ?? null}
         date={date}
-        periodNo={periodNo}
+        slotNo={slotNo}
         statuses={room?.slots ?? null}
         submitLabel={mode === "apply" ? "申請する" : "保存する"}
         applicantLabel={applicantName ?? "ログイン中の人"}

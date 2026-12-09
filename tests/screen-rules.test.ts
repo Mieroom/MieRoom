@@ -4,6 +4,7 @@ import { monthWindow } from "@/lib/domain/import-window";
 import {
   defaultPeriodNo,
   parsePeriodNo,
+  parseSlotNo,
   periodAt,
   SLOTS,
   slotsOfPeriod,
@@ -14,7 +15,11 @@ import {
   isBusinessDay,
   previousBusinessDay,
 } from "@/lib/domain/reservation-rules";
-import { slotStatusLabel } from "@/lib/domain/room-status";
+import {
+  ALL_FREE,
+  initialSlots,
+  slotStatusLabel,
+} from "@/lib/domain/room-status";
 import { activeItem, menuFor } from "@/lib/nav";
 import { withQuery } from "@/lib/url";
 
@@ -224,5 +229,41 @@ describe("全校の休みが終わったあと", () => {
         { startDate: "2026-11-12", endDate: "2026-11-13" },
       ]),
     ).toBe(true);
+  });
+});
+
+describe("予約画面の初期の枠 (S06。S04 の「空き」から来たとき)", () => {
+  const free = { kind: "free" } as const;
+  const lesson = { kind: "lesson", className: "A" } as const;
+  const statuses = {
+    ...ALL_FREE,
+    2: { kind: "pending" },
+    3: lesson,
+    4: { kind: "blocked" },
+    5: { kind: "reserved" },
+  } as const;
+
+  it("枠の番号は 1〜8 の整数だけ。ほかは、枠なし", () => {
+    expect(["1", "5", "8"].map(parseSlotNo)).toEqual([1, 5, 8]);
+    for (const bad of ["0", "9", "-1", "1.5", "abc", "", undefined, null]) {
+      expect(parseSlotNo(bad), String(bad)).toBeNull();
+    }
+  });
+
+  it("押した枠だけにチェックが入る(空き・仮予約あり・予約済みは申請できる)", () => {
+    expect(initialSlots(statuses, 1)).toEqual([1]);
+    expect(initialSlots(statuses, 2)).toEqual([2]);
+    expect(initialSlots(statuses, 5)).toEqual([5]);
+    expect(initialSlots({ ...ALL_FREE, 6: free }, 6)).toEqual([6]);
+  });
+
+  it("授業・使用止めの枠は、チェックしない(URL を書き換えられても)", () => {
+    expect(initialSlots(statuses, 3)).toEqual([]);
+    expect(initialSlots(statuses, 4)).toEqual([]);
+  });
+
+  it("枠の指定がない(教室名の下の「予約」から来た)・教室が未選択のときは、何もチェックしない", () => {
+    expect(initialSlots(statuses, null)).toEqual([]);
+    expect(initialSlots(null, 1)).toEqual([]);
   });
 });

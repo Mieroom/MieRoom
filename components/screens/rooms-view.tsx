@@ -16,7 +16,12 @@ import {
   Th,
   type BadgeKind,
 } from "@/components/ui/parts";
-import { PERIODS, SLOTS, type PeriodNo } from "@/lib/domain/periods";
+import {
+  PERIODS,
+  SLOTS,
+  type PeriodNo,
+  type SlotNo,
+} from "@/lib/domain/periods";
 import {
   slotStatusLabel,
   type RoomRow,
@@ -66,6 +71,34 @@ function SlotStatusDetail({
   );
 }
 
+/**
+ * One cell of the table. 空き and 仮予約あり are buttons to S06 on the days an application
+ * can be made (they open it with this slot checked); the other statuses are plain.
+ */
+function SlotCell({
+  status,
+  href,
+  label,
+}: {
+  status: SlotStatus;
+  href: string | null;
+  label: string;
+}) {
+  if (href === null || (status.kind !== "free" && status.kind !== "pending")) {
+    return <SlotStatusDetail status={status} />;
+  }
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      title={label}
+      className="-m-2 inline-flex rounded-lg p-2 hover:bg-white/80 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand"
+    >
+      <SlotBadge status={status} />
+    </Link>
+  );
+}
+
 // S04 空き教室
 export function RoomsView({
   date,
@@ -85,13 +118,10 @@ export function RoomsView({
   canApply: boolean;
   basePath?: string;
 }) {
-  const reserveHref = (roomId: string) =>
+  // 申請できる日だけ。slot を付けると、その枠にチェックが入った状態で開く。
+  const reserveHref = (roomId: string, slotNo?: SlotNo) =>
     canApply
-      ? withQuery("/reservations/new", {
-          room: roomId,
-          date,
-          period: periodNo,
-        })
+      ? withQuery("/reservations/new", { room: roomId, date, slot: slotNo })
       : null;
 
   return (
@@ -196,7 +226,11 @@ export function RoomsView({
                         slot.periodNo === periodNo ? "bg-[#f2f5ff]" : ""
                       }
                     >
-                      <SlotStatusDetail status={room.slots[slot.no]} />
+                      <SlotCell
+                        status={room.slots[slot.no]}
+                        href={reserveHref(room.id, slot.no)}
+                        label={`${room.name} ${slot.label}を予約`}
+                      />
                     </Td>
                   ))}
                 </tr>

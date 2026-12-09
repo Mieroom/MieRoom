@@ -50,6 +50,7 @@ import type { ExportIssue } from "@/lib/domain/master-export";
 import {
   defaultPeriodNo,
   parsePeriodNo,
+  parseSlotNo,
   type PeriodNo,
 } from "@/lib/domain/periods";
 import { checkApplicationDate } from "@/lib/domain/reservation-rules";
@@ -602,7 +603,7 @@ export function sampleFor(
             }
             date={date}
             today={today}
-            periodNo={parsePeriodNo(one(params.period)) ?? 2}
+            slotNo={parseSlotNo(one(params.slot)) ?? 3}
             check={checkApplicationDate(date, now, [])}
             basePath={base}
             applicantName="山田 太郎"

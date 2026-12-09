@@ -9,6 +9,20 @@ export type SlotStatus =
   | { kind: "lesson"; className: string }
   | { kind: "blocked" };
 
+/** A slot that can be reserved: everything except 授業 and 使用止め (R4-1; 仮予約あり and 予約済み still take an application). */
+export const isSelectable = (status: SlotStatus): boolean =>
+  status.kind !== "lesson" && status.kind !== "blocked";
+
+/** 「空き」を押して来たとき (S06): the pressed slot is checked, if it can be reserved. Otherwise nothing is checked. */
+export function initialSlots(
+  statuses: Record<SlotNo, SlotStatus> | null,
+  slotNo: SlotNo | null,
+): SlotNo[] {
+  return statuses && slotNo !== null && isSelectable(statuses[slotNo])
+    ? [slotNo]
+    : [];
+}
+
 export type RoomKind = "HOMEROOM" | "FREE";
 
 export type RoomRow = {

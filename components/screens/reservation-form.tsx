@@ -18,17 +18,18 @@ import {
   NOTE_MAX_LENGTH,
   OTHER_PURPOSE,
 } from "@/lib/domain/reservation-core";
-import { SLOTS, type PeriodNo, type SlotNo } from "@/lib/domain/periods";
-import type { SlotStatus } from "@/lib/domain/room-status";
+import { SLOTS, type SlotNo } from "@/lib/domain/periods";
+import {
+  initialSlots,
+  isSelectable,
+  type SlotStatus,
+} from "@/lib/domain/room-status";
 import { MESSAGES, SYSTEM_ERROR_MESSAGE } from "@/lib/messages";
 import { RequesterField, type RequesterValue } from "./requester-field";
 import { SlotBadge } from "./rooms-view";
 
 type FieldName = "room" | "date" | "slots" | "purpose" | "note" | "requester";
 type Issue = { code: string; field: FieldName; message: string };
-
-const selectable = (status: SlotStatus) =>
-  status.kind !== "lesson" && status.kind !== "blocked";
 
 async function post(
   endpoint: string,
@@ -87,7 +88,7 @@ export function ReservationForm({
   successPath,
   roomId,
   date,
-  periodNo,
+  slotNo,
   statuses,
   submitLabel,
   applicantLabel,
@@ -98,7 +99,7 @@ export function ReservationForm({
   successPath: string;
   roomId: string | null;
   date: string;
-  periodNo: PeriodNo | null;
+  slotNo: SlotNo | null;
   statuses: Record<SlotNo, SlotStatus> | null;
   submitLabel: string;
   applicantLabel: string;
@@ -107,15 +108,8 @@ export function ReservationForm({
   homeroomNotes?: Record<number, string[]>;
 }) {
   const router = useRouter();
-  const [chosen, setChosen] = useState<Set<number>>(() =>
-    statuses
-      ? new Set(
-          SLOTS.filter(
-            (slot) =>
-              slot.periodNo === periodNo && selectable(statuses[slot.no]),
-          ).map((slot) => slot.no),
-        )
-      : new Set(),
+  const [chosen, setChosen] = useState<Set<number>>(
+    () => new Set(initialSlots(statuses, slotNo)),
   );
   const [purpose, setPurpose] = useState("");
   const [note, setNote] = useState("");
@@ -185,7 +179,7 @@ export function ReservationForm({
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {SLOTS.map((slot) => {
                 const status = statuses[slot.no];
-                const enabled = selectable(status);
+                const enabled = isSelectable(status);
                 return (
                   <label
                     key={slot.no}
