@@ -1,8 +1,9 @@
 import Form from "next/form";
 import Link from "next/link";
 import { Fragment } from "react";
-import { AutoSubmitInput, AutoSubmitSelect } from "@/components/ui/auto-submit";
-import { filterFieldClass, filterSelectClass } from "@/components/ui/form";
+import { AutoSubmitInput } from "@/components/ui/auto-submit";
+import { Button, LinkButton } from "@/components/ui/button";
+import { filterFieldClass } from "@/components/ui/form";
 import {
   Badge,
   Callout,
@@ -16,12 +17,8 @@ import {
   Th,
   type BadgeKind,
 } from "@/components/ui/parts";
-import {
-  PERIODS,
-  SLOTS,
-  type PeriodNo,
-  type SlotNo,
-} from "@/lib/domain/periods";
+import { SLOTS, type SlotNo } from "@/lib/domain/periods";
+import { neighborDates } from "@/lib/domain/reservation-rules";
 import {
   isButtonSlot,
   slotStatusLabel,
@@ -31,7 +28,6 @@ import {
 import { addDays, formatDate } from "@/lib/domain/school-date";
 import { MESSAGES } from "@/lib/messages";
 import { withQuery } from "@/lib/url";
-import { ScrollToSelectedColumn } from "./rooms-scroll";
 
 const STATUS_KIND: Record<SlotStatus["kind"], BadgeKind> = {
   free: "available",
@@ -107,7 +103,6 @@ function SlotCell({
 export function RoomsView({
   date,
   today,
-  periodNo,
   rooms,
   undecidedClasses,
   canApply,
@@ -116,7 +111,6 @@ export function RoomsView({
 }: {
   date: string;
   today: string;
-  periodNo: PeriodNo;
   rooms: RoomRow[];
   undecidedClasses: string[];
   /** 申請できる日 (R4-2, R4-3): the reserve button is offered only then. */
@@ -125,6 +119,7 @@ export function RoomsView({
   canProxy?: boolean;
   basePath?: string;
 }) {
+  const neighbors = neighborDates(date, today);
   // 申請できる日だけ。slot を付けると、その枠にチェックが入った状態で開く。
   const reserveHref = (roomId: string, slotNo?: SlotNo) =>
     canApply
@@ -135,11 +130,24 @@ export function RoomsView({
     <>
       <PageHeading title="教室を予約" />
       <FilterBar>
-        {/* Phones and tablets: an even two-column grid. From lg: one row. */}
+        {/* 前の日 / 日付 / 次の日: one row on every width. The date field takes the rest. */}
         <Form
           action={basePath}
-          className="grid w-full grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-2 sm:grid-cols-2 lg:flex lg:w-auto lg:flex-wrap lg:items-center lg:gap-2.5"
+          className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 sm:w-auto sm:grid-cols-[auto_11rem_auto]"
         >
+          {neighbors.prev ? (
+            <LinkButton
+              size="sm"
+              className="min-h-[38px]!"
+              href={withQuery(basePath, { date: neighbors.prev })}
+            >
+              前の日
+            </LinkButton>
+          ) : (
+            <Button size="sm" className="min-h-[38px]!" disabled>
+              前の日
+            </Button>
+          )}
           <AutoSubmitInput
             key={date}
             type="date"
@@ -148,23 +156,23 @@ export function RoomsView({
             max={addDays(today, 30)}
             defaultValue={date}
             aria-label="日付"
-            className={`${filterFieldClass} w-full lg:w-auto`}
+            className={`${filterFieldClass} w-full`}
           />
-          <AutoSubmitSelect
-            key={`period-${periodNo}`}
-            name="period"
-            defaultValue={periodNo}
-            aria-label="時限"
-            className={`${filterSelectClass} w-full lg:w-auto`}
-          >
-            {PERIODS.map((period) => (
-              <option key={period.no} value={period.no}>
-                {period.label} {period.start}-{period.end}
-              </option>
-            ))}
-          </AutoSubmitSelect>
+          {neighbors.next ? (
+            <LinkButton
+              size="sm"
+              className="min-h-[38px]!"
+              href={withQuery(basePath, { date: neighbors.next })}
+            >
+              次の日
+            </LinkButton>
+          ) : (
+            <Button size="sm" className="min-h-[38px]!" disabled>
+              次の日
+            </Button>
+          )}
           <noscript>
-            <button type="submit">絞り込む</button>
+            <button type="submit">表示</button>
           </noscript>
         </Form>
       </FilterBar>
@@ -189,9 +197,8 @@ export function RoomsView({
         <EmptyState title="表示できる教室がありません" />
       ) : (
         // Fixed, even columns: 教室 + 8 slots of 104px (982px from sm) fit the
-        // 1072px content box at 1366. Narrower screens scroll sideways, opening
-        // on the chosen period.
-        <ScrollToSelectedColumn selected={periodNo}>
+        // 1072px content box at 1366. Narrower screens scroll sideways.
+        <>
           <TableWrap tableClassName="table-fixed">
             <colgroup>
               <col className="w-[112px] sm:w-[150px]" />
@@ -203,11 +210,7 @@ export function RoomsView({
               <tr>
                 <Th stickyLeft>教室</Th>
                 {SLOTS.map((slot) => (
-                  <Th
-                    key={slot.no}
-                    highlight={slot.periodNo === periodNo}
-                    data-selected={slot.periodNo === periodNo || undefined}
-                  >
+                  <Th key={slot.no}>
                     {slot.label}
                     <span className="mt-0.5 block font-normal">
                       {slot.start}-{slot.end}
@@ -254,13 +257,7 @@ export function RoomsView({
                       <Td
                         key={slot.no}
                         // Grey: cannot be reserved from here. The badge keeps its colour.
-                        className={
-                          !bookable
-                            ? "bg-[#e6e9f0]"
-                            : slot.periodNo === periodNo
-                              ? "bg-[#f2f5ff]"
-                              : ""
-                        }
+                        className={!bookable ? "bg-[#e6e9f0]" : ""}
                       >
                         <SlotCell
                           status={status}
@@ -274,7 +271,7 @@ export function RoomsView({
               ))}
             </tbody>
           </TableWrap>
-        </ScrollToSelectedColumn>
+        </>
       )}
       <Footnote>
         授業・予約に基づく表示です。実際の在室は検知していません。

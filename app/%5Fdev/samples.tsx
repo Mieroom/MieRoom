@@ -47,12 +47,7 @@ import type { Role } from "@/lib/auth/policy";
 import { monthWindow } from "@/lib/domain/import-window";
 import { MASTER_FILES } from "@/lib/domain/master-csv";
 import type { ExportIssue } from "@/lib/domain/master-export";
-import {
-  defaultPeriodNo,
-  parsePeriodNo,
-  parseSlotNo,
-  type PeriodNo,
-} from "@/lib/domain/periods";
+import { parseSlotNo, type PeriodNo } from "@/lib/domain/periods";
 import { checkApplicationDate } from "@/lib/domain/reservation-rules";
 import {
   ALL_FREE,
@@ -498,15 +493,12 @@ export function sampleFor(
     case "s04": {
       const requestedDate = one(params.date);
       const date = isSchoolDate(requestedDate) ? requestedDate : today;
-      const periodNo =
-        parsePeriodNo(one(params.period)) ?? defaultPeriodNo(minutes);
       return {
         menuId: "s04",
         element: (
           <RoomsView
             date={date}
             today={today}
-            periodNo={periodNo}
             rooms={ROOMS}
             undecidedClasses={["医療情報1年"]}
             canApply={checkApplicationDate(date, now, []).ok}

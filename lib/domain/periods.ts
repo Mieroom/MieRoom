@@ -66,26 +66,10 @@ export function periodAt(minutes: number): Period | null {
   );
 }
 
-/**
- * The period S04 opens with: the one running now, else the next one, and
- * 1限 once today's 4限 is over.
- */
-export function defaultPeriodNo(minutes: number): PeriodNo {
-  const period = PERIODS.find((item) => minutes < toMinutes(item.end));
-  return period?.no ?? 1;
-}
-
 /** S06: ?slot=1..8 (the slot the 空き button was pressed on); anything else is no slot. */
 export function parseSlotNo(value: unknown): SlotNo | null {
   const number = Number(value);
   return Number.isInteger(number) && number >= 1 && number <= 8
     ? (number as SlotNo)
-    : null;
-}
-
-export function parsePeriodNo(value: unknown): PeriodNo | null {
-  const number = Number(value);
-  return number === 1 || number === 2 || number === 3 || number === 4
-    ? number
     : null;
 }

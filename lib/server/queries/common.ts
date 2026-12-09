@@ -3,7 +3,16 @@ import type { ClosureItem } from "@/lib/domain/closures";
 import { teacherLocationView } from "@/lib/domain/gateway-event";
 import { isGatewayStale, lastConfirmedAt } from "@/lib/domain/gateway-liveness";
 import { ALL_FREE, type RoomRow } from "@/lib/domain/room-status";
-import { dateColumnToText, textToDateColumn } from "@/lib/domain/school-date";
+import {
+  APPLICATION_WINDOW_DAYS,
+  firstApplicableDate,
+} from "@/lib/domain/reservation-rules";
+import {
+  addDays,
+  dateColumnToText,
+  schoolToday,
+  textToDateColumn,
+} from "@/lib/domain/school-date";
 import type { TeacherRow } from "@/components/screens/teachers-view";
 import { getDb } from "../db";
 
@@ -215,4 +224,18 @@ export async function loadTeacherDirectory(
           a.subject.localeCompare(b.subject, "ja"),
       ),
   }));
+}
+
+/**
+ * The date S04 (教室を予約) and S06/S12 open with when none is given: the first 営業日 that
+ * can be applied for now (R4-2, R4-3); null when there is none. The closures come with it:
+ * they cover the whole window.
+ */
+export async function loadStartDate(now: Date) {
+  const today = schoolToday(now);
+  const closures = await listSchoolClosures(
+    addDays(today, -60),
+    addDays(today, APPLICATION_WINDOW_DAYS),
+  );
+  return { date: firstApplicableDate(now, closures), closures };
 }

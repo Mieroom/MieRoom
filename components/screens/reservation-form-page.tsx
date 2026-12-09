@@ -1,17 +1,13 @@
 import "server-only";
 import { parseSlotNo } from "@/lib/domain/periods";
-import {
-  APPLICATION_WINDOW_DAYS,
-  checkApplicationDate,
-  firstApplicableDate,
-} from "@/lib/domain/reservation-rules";
+import { checkApplicationDate } from "@/lib/domain/reservation-rules";
 import {
   addDays,
   fiscalYearOfDate,
   isSchoolDate,
   schoolToday,
 } from "@/lib/domain/school-date";
-import { listSchoolClosures } from "@/lib/server/queries/common";
+import { listSchoolClosures, loadStartDate } from "@/lib/server/queries/common";
 import { loadRoomRows } from "@/lib/server/queries/lessons";
 import { loadApprovalFacts } from "@/lib/server/queries/review";
 import { SLOTS } from "@/lib/domain/periods";
@@ -45,11 +41,9 @@ export async function ReservationFormPage({
       listSchoolClosures(addDays(date, -60), date),
     ]);
   } else {
-    closures = await listSchoolClosures(
-      addDays(today, -60),
-      addDays(today, APPLICATION_WINDOW_DAYS),
-    );
-    date = firstApplicableDate(now, closures) ?? addDays(today, 1);
+    const start = await loadStartDate(now);
+    closures = start.closures;
+    date = start.date ?? addDays(today, 1);
     ({ rooms } = await loadRoomRows(date, fiscalYearOfDate(date), now));
   }
   const user = await getCurrentUser();

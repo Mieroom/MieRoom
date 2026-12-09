@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { closureNamesOn } from "@/lib/domain/closures";
 import { monthWindow } from "@/lib/domain/import-window";
 import {
-  defaultPeriodNo,
-  parsePeriodNo,
   parseSlotNo,
   periodAt,
   SLOTS,
@@ -14,6 +12,7 @@ import {
   checkApplicationDate,
   firstApplicableDate,
   isBusinessDay,
+  neighborDates,
   previousBusinessDay,
 } from "@/lib/domain/reservation-rules";
 import {
@@ -51,24 +50,6 @@ describe("時限と枠 (R3-1)", () => {
     expect(periodAt(toMinutes("10:44"))?.no).toBe(1);
     expect(periodAt(toMinutes("10:45"))).toBeNull();
     expect(periodAt(toMinutes("12:45"))).toBeNull();
-  });
-
-  it("S04の初期の時限: 時限の外なら次、4限のあとは1限", () => {
-    expect(defaultPeriodNo(toMinutes("8:00"))).toBe(1);
-    expect(defaultPeriodNo(toMinutes("10:00"))).toBe(1);
-    expect(defaultPeriodNo(toMinutes("10:50"))).toBe(2);
-    expect(defaultPeriodNo(toMinutes("12:45"))).toBe(3);
-    expect(defaultPeriodNo(toMinutes("16:44"))).toBe(4);
-    expect(defaultPeriodNo(toMinutes("16:45"))).toBe(1);
-  });
-
-  it("時限の値の検証", () => {
-    // 1限〜4限は、どれも受け付ける(S04 の時限)
-    expect(["1", "2", "3", "4"].map(parsePeriodNo)).toEqual([1, 2, 3, 4]);
-    expect(parsePeriodNo("0")).toBeNull();
-    expect(parsePeriodNo("5")).toBeNull();
-    expect(parsePeriodNo("abc")).toBeNull();
-    expect(parsePeriodNo(undefined)).toBeNull();
   });
 });
 
@@ -350,5 +331,39 @@ describe("予約画面の初めの日付 (S06・S12。日付がないとき)", (
       expect(date, text).not.toBeNull();
       expect(checkApplicationDate(date!, at(text), []).ok, text).toBe(true);
     }
+  });
+});
+
+describe("空き教室の「前の日」「次の日」 (S04)", () => {
+  // 今日は 2026-12-09。範囲は、今日〜30 日先(2027-01-08)。
+  const today = "2026-12-09";
+
+  it("1 日ずつ。土日や休みもとばさない", () => {
+    expect(neighborDates("2026-12-11", today)).toEqual({
+      prev: "2026-12-10",
+      next: "2026-12-12",
+    });
+    expect(neighborDates("2026-12-14", today)).toEqual({
+      prev: "2026-12-13",
+      next: "2026-12-15",
+    });
+  });
+
+  it("今日の「前の日」はなし、30 日先の「次の日」はなし(端)", () => {
+    expect(neighborDates(today, today)).toEqual({
+      prev: null,
+      next: "2026-12-10",
+    });
+    expect(neighborDates("2027-01-08", today)).toEqual({
+      prev: "2027-01-07",
+      next: null,
+    });
+    expect(neighborDates("2027-01-07", today).next).toBe("2027-01-08");
+    expect(neighborDates("2026-12-10", today).prev).toBe(today);
+  });
+
+  it("月・年をまたいでも 1 日ずつ", () => {
+    expect(neighborDates("2026-12-31", today).next).toBe("2027-01-01");
+    expect(neighborDates("2027-01-01", today).prev).toBe("2026-12-31");
   });
 });

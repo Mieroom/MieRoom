@@ -74,3 +74,19 @@ export function firstApplicableDate(
   }
   return null;
 }
+
+/**
+ * S04 「前の日」「次の日」: one day each way, within today to 30 days ahead (the same range
+ * as the date field). null at the ends.
+ */
+export function neighborDates(
+  date: string,
+  today: string,
+): { prev: string | null; next: string | null } {
+  const prev = addDays(date, -1);
+  const next = addDays(date, 1);
+  return {
+    prev: prev >= today ? prev : null,
+    next: next <= addDays(today, APPLICATION_WINDOW_DAYS) ? next : null,
+  };
+}
