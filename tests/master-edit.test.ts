@@ -80,6 +80,29 @@ describe("教室の規則", () => {
     ]);
     expect(parseRoom({ ...room, name: "😀".repeat(20) }).ok).toBe(true);
   });
+  it("棟・備考は、入っていれば前後の空白を取って保存する(空のときだけ null)", () => {
+    expect(
+      parseRoom({ ...room, building: " 本館 ", note: "　窓あり " }),
+    ).toEqual({
+      ok: true,
+      value: { name: "304", building: "本館", kind: "FREE", note: "窓あり" },
+    });
+  });
+  it("分類は2つとも保存できる(ホームルームも)", () => {
+    expect(parseRoom({ ...room, roomKind: "HOMEROOM" })).toMatchObject({
+      ok: true,
+      value: { kind: "HOMEROOM" },
+    });
+    expect(parseRoom({ ...room, roomKind: "FREE" })).toMatchObject({
+      ok: true,
+      value: { kind: "FREE" },
+    });
+  });
+  it("「ー」だけが不可。ほかの文字と一緒なら、「ー」や「-」で終わってもよい", () => {
+    for (const name of ["あー", "304-", "Ａ－", "室ｰ"]) {
+      expect(parseRoom({ ...room, name }).ok, name).toBe(true);
+    }
+  });
   it("必須・「ー」は不可・分類は2つのどちらか", () => {
     expect(fields(parseRoom({ ...room, name: " " }))).toEqual(["name"]);
     for (const dash of ["ー", "－", "-"]) {
@@ -148,6 +171,15 @@ describe("クラスの規則", () => {
       },
     });
     expect(parseClass({ ...input, endYear: 2026 }).ok).toBe(true);
+    // 入っていれば、その数で保存する(空のときだけ「なし」)
+    expect(parseClass({ ...input, endYear: "2028" })).toMatchObject({
+      ok: true,
+      value: { startYear: 2026, endYear: 2028 },
+    });
+    expect(parseClass({ ...input, endYear: 2026 })).toMatchObject({
+      ok: true,
+      value: { endYear: 2026 },
+    });
     expect(parseClass({ ...input, startYear: "２０２６" }).ok).toBe(true);
     const errors = (raw: unknown) => {
       const result = parseClass(raw);
@@ -164,6 +196,15 @@ describe("クラスの規則", () => {
     expect(errors({ ...input, startYear: "" })).toEqual([
       `startYear:${MESSAGES.ME501}`,
     ]);
+    // ちょうど4桁の数字だけ。5桁・前後に文字がついたものは通さない
+    for (const bad of ["20267", "x2026", "2026x", "202"]) {
+      expect(errors({ ...input, startYear: bad }), bad).toEqual([
+        `startYear:${MESSAGES.ME517}`,
+      ]);
+      expect(errors({ ...input, endYear: bad }), bad).toEqual([
+        `endYear:${MESSAGES.ME517}`,
+      ]);
+    }
     expect(errors({ ...input, endYear: "abcd" })).toEqual([
       `endYear:${MESSAGES.ME517}`,
     ]);

@@ -1,11 +1,13 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { MESSAGES } from "@/lib/messages";
 import { buildMasterData } from "@/lib/domain/master-csv";
 import { addDays, weekdayOf } from "@/lib/domain/school-date";
 import {
   checkTimetableImport,
   MAX_FILE_BYTES,
+  MAX_TOTAL_BYTES,
   planWrite,
   unlockKey,
   type ImportContext,
@@ -550,6 +552,14 @@ describe("月と、まとめて選んだファイル (ME404〜ME408)", () => {
     ]);
   });
 
+  it("ME405: 文言に、ファイルの年と月が入る", () => {
+    const issue = one(nov, { today: "2026-12-10" }).files[0].issues.find(
+      (i) => i.code === "ME405",
+    );
+    expect(issue?.message).toBe(MESSAGES.ME405(2026, 11));
+    expect(issue?.message).not.toContain("NaN");
+  });
+
   it("ME406: 新しい年度の月(3月中は4月の分を取り込めない)", () => {
     const april = csv(goodRows("2027-04"));
     expect(codes(one(april, { today: "2027-03-15" }), "error")).toEqual([
@@ -711,5 +721,336 @@ describe("planWrite: 書き込みの計画 (R3-2, R3-6, R3-10)", () => {
       ],
     });
     expect(plan.closures).toEqual([{ date: "2026-12-02", name: "校内行事" }]);
+  });
+});
+
+// 段階 F (変異テスト) で、検出できなかった境目を足す (2026-12-09)。
+
+describe("planWrite: 入れ替える範囲の端と、全校の休みの端 (R3-6, R3-10)", () => {
+  const lesson = (date: string) => ({
+    date,
+    startMinutes: 555,
+    endMinutes: 645,
+    periodNo: 1 as const,
+    subject: "英語",
+    teachers: [],
+    room: null,
+  });
+  const dates = [
+    "2026-10-31",
+    "2026-11-01",
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-11",
+    "2026-12-12",
+  ];
+  const item: ImportItem = {
+    className: "A1年",
+    month: "2026-11",
+    lastInputDate: "2026-11-30",
+    nextLastInputDate: null,
+    lessons: dates.map(lesson),
+    closures: dates.map((date) => ({ date, name: "行事" })),
+    skippedRows: 0,
+  };
+
+  it("範囲の最初の日と最後の日は保存する。範囲の前の日と後の日は保存しない(授業も休み・行事も)", () => {
+    const plan = planWrite(item, {
+      nextMonthImported: false,
+      schoolClosures: [],
+    });
+    const kept = ["2026-11-01", "2026-11-30", "2026-12-01", "2026-12-11"];
+    expect(plan.lessons.map((l) => l.date)).toEqual(kept);
+    expect(plan.closures.map((c) => c.date)).toEqual(kept);
+  });
+
+  it("翌月のファイルがあれば、その月の最初の日と最後の日だけ。翌月の1日は保存しない", () => {
+    const plan = planWrite(item, {
+      nextMonthImported: true,
+      schoolClosures: [],
+    });
+    const kept = ["2026-11-01", "2026-11-30"];
+    expect(plan.lessons.map((l) => l.date)).toEqual(kept);
+    expect(plan.closures.map((c) => c.date)).toEqual(kept);
+  });
+
+  it("全校の休みと同じ名称は、全校の休みの最初の日と最後の日も保存しない。前の日と後の日は保存する", () => {
+    const named = (date: string, name = "勤労感謝の日") => ({ date, name });
+    const plan = planWrite(
+      {
+        ...item,
+        lessons: [],
+        closures: [
+          named("2026-11-19"),
+          named("2026-11-20"),
+          named("2026-11-22"),
+          named("2026-11-24"),
+          named("2026-11-25"),
+          named("2026-11-22", "別の行事"),
+        ],
+      },
+      {
+        nextMonthImported: false,
+        schoolClosures: [
+          {
+            startDate: "2026-11-20",
+            endDate: "2026-11-24",
+            name: "勤労感謝の日",
+          },
+        ],
+      },
+    );
+    expect(plan.closures).toEqual([
+      named("2026-11-19"),
+      named("2026-11-25"),
+      named("2026-11-22", "別の行事"),
+    ]);
+  });
+
+  it("全校の休みの終わりの日がないときは、その1日だけ", () => {
+    const named = (date: string) => ({ date, name: "学園祭" });
+    const plan = planWrite(
+      {
+        ...item,
+        lessons: [],
+        closures: [
+          named("2026-11-22"),
+          named("2026-11-23"),
+          named("2026-11-24"),
+        ],
+      },
+      {
+        nextMonthImported: false,
+        schoolClosures: [
+          { startDate: "2026-11-23", endDate: null, name: "学園祭" },
+        ],
+      },
+    );
+    expect(plan.closures).toEqual([named("2026-11-22"), named("2026-11-24")]);
+  });
+});
+
+describe("確認の結果: 取り込めるかどうかと、取り込む中身 (段階 F)", () => {
+  /** n classes, each with one good file of November. */
+  const manyClasses = (n: number) => {
+    const names = Array.from({ length: n }, (_, i) => `C${i}年`);
+    const masters: ImportMasters = {
+      ...MASTERS,
+      classes: names.map((name) => ({
+        name,
+        homeRoom: "A101",
+        startYear: 2026,
+        endYear: null,
+        active: true,
+      })),
+    };
+    const files = Object.fromEntries(
+      names.map((name) => [
+        `${name}.csv`,
+        csv(goodRows("2026-11", { クラス: name })),
+      ]),
+    );
+    return { masters, files };
+  };
+
+  it("問題のないファイルは、確認の結果が ok で、取り込む中身が入る", () => {
+    const result = check({ "a.csv": csv(goodRows()) });
+    expect(result.files[0].verdict).toBe("ok");
+    expect(result.general).toEqual([]);
+    expect(result.ok).toBe(true);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].className).toBe("A1年");
+  });
+
+  it("ファイルが50個ちょうどなら取り込める。51個なら、ファイルごとは ok でも、取り込めず、中身は空", () => {
+    const fifty = manyClasses(50);
+    const okResult = check(fifty.files, { masters: fifty.masters });
+    expect(okResult.general).toEqual([]);
+    expect(okResult.ok).toBe(true);
+    expect(okResult.items).toHaveLength(50);
+
+    const fiftyOne = manyClasses(51);
+    const result = check(fiftyOne.files, { masters: fiftyOne.masters });
+    expect(result.general.map((i) => i.code)).toEqual(["ME418"]);
+    expect(result.files.every((f) => f.verdict === "ok")).toBe(true);
+    expect(result.ok).toBe(false);
+    expect(result.items).toEqual([]);
+  });
+
+  it("1ファイルちょうど1MB、合計ちょうど4MBは、大きすぎない。合計が1バイトでも超えると、全体のエラー", () => {
+    expect(4 * MAX_FILE_BYTES).toBe(MAX_TOTAL_BYTES);
+    const exact = new Uint8Array(MAX_FILE_BYTES);
+    const four = check({ a: exact, b: exact, c: exact, d: exact });
+    expect(four.general).toEqual([]);
+    expect(codes(four)).not.toContain("ME418");
+    const over = check({
+      a: exact,
+      b: exact,
+      c: exact,
+      d: exact,
+      e: new Uint8Array(1),
+    });
+    expect(over.general.map((i) => i.code)).toEqual(["ME418"]);
+  });
+
+  it("メッセージがちょうど30件なら、残りの件数の行は付けない。31件なら「ほか1件」", () => {
+    const withBad = (count: number) => {
+      const rows = goodRows();
+      for (let i = 0; i < count; i++) {
+        rows.push(row("2026/11/02", { 日付: `2026/11/${i}` }));
+      }
+      return one(csv(rows)).files[0].issues;
+    };
+    const thirty = withBad(30);
+    expect(thirty).toHaveLength(30);
+    expect(thirty.every((i) => i.level === "error")).toBe(true);
+    const thirtyOne = withBad(31);
+    expect(thirtyOne).toHaveLength(31);
+    expect(thirtyOne[30]).toMatchObject({ level: "info", message: "…ほか1件" });
+  });
+
+  it("警告が先に出ても、一覧の最初の30件はエラー(エラーが一覧から消えない)", () => {
+    const rows = goodRows();
+    rows[0] = row(rows[0][1], { 科目: "旧教科" }); // 警告 MW401 が、先に出る
+    for (let i = 0; i < 35; i++) {
+      rows.push(row("2026/11/02", { 日付: `2026/11/${i}` }));
+    }
+    const issues = one(csv(rows)).files[0].issues;
+    expect(issues).toHaveLength(31);
+    expect(issues.slice(0, 30).every((i) => i.level === "error")).toBe(true);
+  });
+
+  it("読めないファイルでも、止まらずに確認の結果を返す(クラス・月のどちらかが読めない場合も)", () => {
+    const head = HEAD + "\r\n";
+    const line = (over: Record<string, string>) =>
+      csv([row("2026-11-02", over)]).slice(HEAD.length + 2);
+    const files = {
+      "でたらめ.csv": "でたらめ",
+      "月なし.csv": head + line({ 対象年月: "" }),
+      "クラスなし.csv": head + line({ クラス: "" }),
+    };
+    for (const [name, content] of Object.entries(files)) {
+      const result = check({ [name]: content });
+      expect(result.files[0].verdict, name).toBe("error");
+      expect(result.ok, name).toBe(false);
+    }
+    expect(check({ "a.csv": files["月なし.csv"] }).files[0]).toMatchObject({
+      className: "A1年",
+      month: null,
+    });
+    expect(check({ "a.csv": files["クラスなし.csv"] }).files[0]).toMatchObject({
+      className: null,
+      month: "2026-11",
+    });
+  });
+
+  it("ME404: クラスか月が読めないファイルどうしを、同じクラス・同じ月とは見なさない", () => {
+    const head = HEAD + "\r\n";
+    const line = (over: Record<string, string>) =>
+      csv([row("2026-11-02", over)]).slice(HEAD.length + 2);
+    for (const content of [
+      "でたらめ",
+      head + line({ 対象年月: "" }),
+      head + line({ クラス: "" }),
+    ]) {
+      const result = check({ "a.csv": content, "b.csv": content });
+      expect(codes(result)).not.toContain("ME404");
+    }
+  });
+
+  it("ME404: 重なったファイルの名前を、両方の文言に入れる", () => {
+    const nov = csv(goodRows());
+    const message = check({ "a.csv": nov, "b.csv": nov }).files[0].issues.find(
+      (i) => i.code === "ME404",
+    )!.message;
+    expect(message).toContain("a.csv");
+    expect(message).toContain("b.csv");
+  });
+
+  it("お知らせ(情報)だけのファイルは、警告ではなく ok", () => {
+    const rows = [
+      ...goodRows("2027-03", { 翌月の最終入力日: "2027-04-05" }),
+      row("2027-04-01", { 翌月の最終入力日: "2027-04-05" }, "2027-03"),
+    ];
+    const result = one(csv(rows), { today: "2027-03-10" });
+    expect(codes(result)).toEqual(["MI401"]);
+    expect(result.files[0].verdict).toBe("ok");
+    expect(result.ok).toBe(true);
+  });
+
+  it("クラスが読めないファイルには、月の判定(過去・締め・まだ先)のエラーを付けない", () => {
+    const noClass =
+      HEAD +
+      "\r\n" +
+      csv([row("2026-11-02", { クラス: "" })]).slice(HEAD.length + 2);
+    const nov = (today: string) => check({ "a.csv": noClass }, { today });
+    expect(codes(nov("2026-11-06"))).toEqual(["ME414"]);
+    expect(codes(nov("2026-11-26"))).toEqual(["ME414"]); // 締め (ME407) を付けない
+    expect(codes(nov("2026-12-10"))).toEqual(["ME414"]); // 過去 (ME405) を付けない
+    expect(codes(nov("2026-09-01"))).toEqual(["ME414"]); // まだ先 (ME406) を付けない
+  });
+
+  describe("ME408: クラスの年度の範囲 (外部設計書 R3-3)", () => {
+    const klass = (
+      name: string,
+      startYear: number,
+      endYear: number | null,
+    ) => ({ name, homeRoom: "A101", startYear, endYear, active: true });
+    const withClasses = (...classes: ImportMasters["classes"]) => ({
+      masters: { ...MASTERS, classes },
+    });
+    const nov = (name: string) => csv(goodRows("2026-11", { クラス: name }));
+
+    it("ファイルのクラスの年度で判定する(先頭のクラスではない)", () => {
+      // 先頭は終了済みのクラス。A1年は続いている。
+      expect(
+        codes(
+          one(
+            nov("A1年"),
+            withClasses(klass("B1年", 2020, 2025), klass("A1年", 2026, null)),
+          ),
+          "error",
+        ),
+      ).toEqual([]);
+      // 先頭は続いているクラス。B1年は終了済み。
+      expect(
+        codes(
+          one(
+            nov("B1年"),
+            withClasses(klass("A1年", 2026, null), klass("B1年", 2020, 2025)),
+          ),
+          "error",
+        ),
+      ).toEqual(["ME408"]);
+    });
+
+    it("終了年度の最後の月(年度の3月)は通り、次の年度の4月は通らない", () => {
+      const ended = withClasses(klass("A1年", 2026, 2026));
+      expect(codes(one(nov("A1年"), ended), "error")).toEqual([]);
+      const march = csv(
+        goodRows("2027-03", { 翌月の最終入力日: "2027-04-05" }),
+      );
+      expect(
+        codes(one(march, { ...ended, today: "2027-03-01" }), "error"),
+      ).toEqual([]);
+      const april = csv(goodRows("2027-04"));
+      expect(
+        codes(one(april, { ...ended, today: "2027-04-01" }), "error"),
+      ).toEqual(["ME408"]);
+    });
+
+    it("開始年度の4月から通り、その前の3月は通らない", () => {
+      const starts = withClasses(klass("A1年", 2027, null));
+      const march = csv(
+        goodRows("2027-03", { 翌月の最終入力日: "2027-04-05" }),
+      );
+      expect(
+        codes(one(march, { ...starts, today: "2027-03-01" }), "error"),
+      ).toEqual(["ME408"]);
+      const april = csv(goodRows("2027-04"));
+      expect(
+        codes(one(april, { ...starts, today: "2027-04-01" }), "error"),
+      ).toEqual([]);
+    });
   });
 });
