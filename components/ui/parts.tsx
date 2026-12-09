@@ -251,8 +251,10 @@ export function TableWrap({
   tableClassName?: string;
 }) {
   return (
+    // relative: visually hidden text in a cell (sr-only) is positioned absolutely. Without
+    // it that text escapes the scroll box and widens the whole page on phones.
     <div
-      className={`scroll-shadow-x overflow-auto rounded-[11px] border border-line ${className}`}
+      className={`scroll-shadow-x relative overflow-auto rounded-[11px] border border-line ${className}`}
     >
       <table
         className={`w-full border-separate border-spacing-0 whitespace-nowrap text-xs [&_tbody_tr:last-child_td]:border-b-0 ${tableClassName}`}
