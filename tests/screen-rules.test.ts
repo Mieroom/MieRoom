@@ -181,7 +181,19 @@ describe("メニュー (5-3)", () => {
     menuFor(role).flatMap((section) => section.items.map((item) => item.id));
 
   it("学生には、先生・管理の項目を出さない", () => {
-    expect(ids("student")).toEqual(["s02", "s03", "s04", "s05", "s06", "s07"]);
+    expect(ids("student")).toEqual(["s02", "s03", "s04", "s05", "s07"]);
+  });
+
+  it("予約の申請(S06)と代理入力(S12)は、メニューの項目にしない(S04「教室を予約」から開く)", () => {
+    for (const role of ["student", "teacher", "admin"] as const) {
+      expect(ids(role), role).not.toContain("s06");
+      expect(ids(role), role).not.toContain("s12");
+    }
+    expect(
+      menuFor("student")
+        .flatMap((section) => section.items)
+        .find((item) => item.id === "s04")?.label,
+    ).toBe("教室を予約");
   });
 
   it("先生には、管理の項目を出さない", () => {
@@ -197,9 +209,12 @@ describe("メニュー (5-3)", () => {
   it("いまの画面: いちばん長く一致する項目", () => {
     expect(activeItem("/")?.id).toBe("s02");
     expect(activeItem("/reservations")?.id).toBe("s07");
-    expect(activeItem("/reservations/new")?.id).toBe("s06");
+    // 予約の申請と代理入力の画面は、「教室を予約」(S04)の中。「自分の予約」(S07)ではない
+    expect(activeItem("/reservations/new")?.id).toBe("s04");
+    expect(activeItem("/rooms")?.id).toBe("s04");
     expect(activeItem("/teacher")?.id).toBe("s10");
-    expect(activeItem("/teacher/reservations/new")?.id).toBe("s12");
+    expect(activeItem("/teacher/reservations/new")?.id).toBe("s04");
+    expect(activeItem("/teacher/reservations")?.id).toBe("s11");
     expect(activeItem("/admin/masters/rooms")?.id).toBe("s21");
     expect(activeItem("/teachers")?.id).toBe("s05");
     expect(activeItem("/unknown")).toBeNull();

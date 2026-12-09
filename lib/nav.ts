@@ -37,6 +37,8 @@ export type NavItem = {
   href: string;
   icon: NavIcon;
   minRole: Role;
+  /** Other paths that belong to this item (their pages have no menu item of their own). */
+  also?: string[];
 };
 
 export type NavSection = { label: string; items: NavItem[] };
@@ -61,23 +63,18 @@ const SECTIONS: { label: string; items: NavItem[] }[] = [
       },
       {
         id: "s04",
-        label: "空き教室",
+        label: "教室を予約",
         href: "/rooms",
         icon: "desk",
         minRole: "student",
+        // 予約の申請(S06)と代理入力(S12)は、ここ(S04)から開く。メニューの項目はない。
+        also: ["/reservations/new", "/teacher/reservations/new"],
       },
       {
         id: "s05",
         label: "先生一覧",
         href: "/teachers",
         icon: "teachers",
-        minRole: "student",
-      },
-      {
-        id: "s06",
-        label: "予約する",
-        href: "/reservations/new",
-        icon: "plusCircle",
         minRole: "student",
       },
       {
@@ -104,13 +101,6 @@ const SECTIONS: { label: string; items: NavItem[] }[] = [
         label: "予約の一覧",
         href: "/teacher/reservations",
         icon: "file",
-        minRole: "teacher",
-      },
-      {
-        id: "s12",
-        label: "代理入力",
-        href: "/teacher/reservations/new",
-        icon: "edit",
         minRole: "teacher",
       },
       {
@@ -197,12 +187,18 @@ export function menuFor(role: Role): NavSection[] {
 /** The menu item a path belongs to: the longest href that is a prefix of the path. */
 export function activeItem(pathname: string): NavItem | null {
   let best: NavItem | null = null;
+  let bestLength = -1;
   for (const item of SECTIONS.flatMap((section) => section.items)) {
-    const matches =
-      item.href === "/"
-        ? pathname === "/"
-        : pathname === item.href || pathname.startsWith(`${item.href}/`);
-    if (matches && (!best || item.href.length > best.href.length)) best = item;
+    for (const href of [item.href, ...(item.also ?? [])]) {
+      const matches =
+        href === "/"
+          ? pathname === "/"
+          : pathname === href || pathname.startsWith(`${href}/`);
+      if (matches && href.length > bestLength) {
+        best = item;
+        bestLength = href.length;
+      }
+    }
   }
   return best;
 }

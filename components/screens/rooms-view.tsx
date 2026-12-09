@@ -72,6 +72,9 @@ function SlotStatusDetail({
   );
 }
 
+const roomLinkClass =
+  "inline-block py-1 text-xs font-semibold text-brand-dark underline";
+
 /**
  * One cell of the table. 空き is a button to S06 on the days an application can be made
  * (it opens S06 with this slot checked); the other statuses, 仮予約あり too, are plain.
@@ -108,6 +111,7 @@ export function RoomsView({
   rooms,
   undecidedClasses,
   canApply,
+  canProxy = false,
   basePath = "/rooms",
 }: {
   date: string;
@@ -117,6 +121,8 @@ export function RoomsView({
   undecidedClasses: string[];
   /** 申請できる日 (R4-2, R4-3): the reserve button is offered only then. */
   canApply: boolean;
+  /** 先生: the 代理入力 (S12) link under each room. */
+  canProxy?: boolean;
   basePath?: string;
 }) {
   // 申請できる日だけ。slot を付けると、その枠にチェックが入った状態で開く。
@@ -127,7 +133,7 @@ export function RoomsView({
 
   return (
     <>
-      <PageHeading title="空き教室" />
+      <PageHeading title="教室を予約" />
       <FilterBar>
         {/* Phones and tablets: an even two-column grid. From lg: one row. */}
         <Form
@@ -171,6 +177,12 @@ export function RoomsView({
 
       <div className="my-3 text-xs text-muted">
         {formatDate(date, today)} / {rooms.length}教室を表示
+        {canApply && (
+          <p className="mt-1">
+            「空き」を押すと、その枠で予約を申請できます。
+            {canProxy && "代理入力は、教室名の下の「代理入力」から開けます。"}
+          </p>
+        )}
       </div>
 
       {rooms.length === 0 ? (
@@ -211,13 +223,27 @@ export function RoomsView({
                     <strong>{room.name}</strong>
                     {room.building && <SubText>{room.building}</SubText>}
                     {reserveHref(room.id) && (
-                      <Link
-                        href={reserveHref(room.id) as string}
-                        aria-label={`${room.name}を予約`}
-                        className="mt-0.5 inline-block py-1 text-xs font-semibold text-brand-dark underline"
-                      >
-                        予約
-                      </Link>
+                      <div className="mt-0.5 flex flex-wrap gap-x-3">
+                        <Link
+                          href={reserveHref(room.id) as string}
+                          aria-label={`${room.name}を予約`}
+                          className={roomLinkClass}
+                        >
+                          予約
+                        </Link>
+                        {canProxy && (
+                          <Link
+                            href={withQuery("/teacher/reservations/new", {
+                              room: room.id,
+                              date,
+                            })}
+                            aria-label={`${room.name}を代理入力`}
+                            className={roomLinkClass}
+                          >
+                            代理入力
+                          </Link>
+                        )}
+                      </div>
                     )}
                   </Td>
                   {SLOTS.map((slot) => {

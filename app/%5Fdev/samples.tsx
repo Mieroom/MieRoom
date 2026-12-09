@@ -510,6 +510,7 @@ export function sampleFor(
             rooms={ROOMS}
             undecidedClasses={["医療情報1年"]}
             canApply={checkApplicationDate(date, now, []).ok}
+            canProxy={role !== "student"}
             basePath={base}
           />
         ),
@@ -593,7 +594,7 @@ export function sampleFor(
         ? requestedDate
         : addDays(today, 7);
       return {
-        menuId: screen,
+        menuId: "s04", // 予約の申請と代理入力は、メニューの「教室を予約」の中
         element: (
           <ReservationFormView
             mode={screen === "s06" ? "apply" : "proxy"}

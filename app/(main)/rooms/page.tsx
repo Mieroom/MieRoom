@@ -13,12 +13,12 @@ import {
 } from "@/lib/domain/school-date";
 import { listSchoolClosures } from "@/lib/server/queries/common";
 import { loadRoomRows } from "@/lib/server/queries/lessons";
-import { requireUser } from "@/lib/server/session";
+import { hasRole, requireUser } from "@/lib/server/session";
 import { one } from "@/lib/url";
 
 // S04 空き教室
 export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
-  await requireUser();
+  const user = await requireUser();
   const params = await searchParams;
   const now = new Date();
   const today = schoolToday(now);
@@ -47,6 +47,7 @@ export default async function RoomsPage({ searchParams }: PageProps<"/rooms">) {
       rooms={rooms}
       undecidedClasses={undecidedClasses}
       canApply={checkApplicationDate(date, now, closures).ok}
+      canProxy={hasRole(user, "teacher")}
     />
   );
 }

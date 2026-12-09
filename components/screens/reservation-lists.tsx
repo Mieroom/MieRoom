@@ -231,9 +231,9 @@ export function MyReservationsView({
       <PageHeading
         title="自分の予約"
         actions={
-          <LinkButton variant="primary" href="/reservations/new">
+          <LinkButton variant="primary" href="/rooms">
             <Icon name="plus" size={16} />
-            予約する
+            教室を予約する
           </LinkButton>
         }
       />
@@ -246,7 +246,7 @@ export function MyReservationsView({
         <EmptyState
           title="まだ予約はありません"
           icon="file"
-          action={<LinkButton href="/rooms">空き教室を見る</LinkButton>}
+          action={<LinkButton href="/rooms">教室を予約する</LinkButton>}
         />
       ) : (
         <>
@@ -461,9 +461,9 @@ export function TeacherHomeView({
         actions={
           <>
             <LinkButton href="/teacher/reservations">予約の一覧</LinkButton>
-            <LinkButton variant="primary" href="/teacher/reservations/new">
+            <LinkButton variant="primary" href="/rooms">
               <Icon name="plus" size={16} />
-              代理入力
+              代理入力(教室を選ぶ)
             </LinkButton>
             <LinkButton href="/teacher/blocks">使用止め</LinkButton>
           </>
@@ -522,9 +522,9 @@ export function TeacherReservationsView({
       <PageHeading
         title="予約の一覧"
         actions={
-          <LinkButton variant="primary" href="/teacher/reservations/new">
+          <LinkButton variant="primary" href="/rooms">
             <Icon name="plus" size={16} />
-            代理入力
+            代理入力(教室を選ぶ)
           </LinkButton>
         }
       />

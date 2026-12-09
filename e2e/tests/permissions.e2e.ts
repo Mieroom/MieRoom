@@ -12,17 +12,17 @@ const FORBIDDEN = "この画面を見る権限がありません";
 const RANK = { student: 0, teacher: 1, admin: 2 } as const;
 type Role = keyof typeof RANK;
 
-/** 画面ごとの、必要な役割(最低)。label は、メニューの項目名。 */
-const SCREENS: { href: string; label: string; minRole: Role }[] = [
+/** 画面ごとの、必要な役割(最低)。label は、メニューの項目名(null: メニューの項目がない画面)。 */
+const SCREENS: { href: string; label: string | null; minRole: Role }[] = [
   { href: "/", label: "ホーム", minRole: "student" },
   { href: "/timetable", label: "時間割", minRole: "student" },
-  { href: "/rooms", label: "空き教室", minRole: "student" },
+  { href: "/rooms", label: "教室を予約", minRole: "student" },
   { href: "/teachers", label: "先生一覧", minRole: "student" },
-  { href: "/reservations/new", label: "予約する", minRole: "student" },
+  { href: "/reservations/new", label: null, minRole: "student" },
   { href: "/reservations", label: "自分の予約", minRole: "student" },
   { href: "/teacher", label: "先生ホーム", minRole: "teacher" },
   { href: "/teacher/reservations", label: "予約の一覧", minRole: "teacher" },
-  { href: "/teacher/reservations/new", label: "代理入力", minRole: "teacher" },
+  { href: "/teacher/reservations/new", label: null, minRole: "teacher" },
   { href: "/teacher/blocks", label: "使用止め", minRole: "teacher" },
   { href: "/admin/import", label: "取り込み", minRole: "admin" },
   { href: "/admin/masters", label: "マスタ", minRole: "admin" },
@@ -89,7 +89,15 @@ for (const [role, label] of ROLES) {
       await page.goto("/");
       const menu = MENU(page);
       await expect(menu).toBeVisible();
+      // 予約の申請と代理入力は、メニューの項目にしない(空き教室の画面から開く)
+      for (const name of ["予約する", "代理入力"]) {
+        await expect(
+          menu.getByRole("link", { name, exact: true }),
+          name,
+        ).toHaveCount(0);
+      }
       for (const screen of SCREENS) {
+        if (screen.label === null) continue;
         const allowed = RANK[role] >= RANK[screen.minRole];
         await expect(
           menu.getByRole("link", { name: screen.label, exact: true }),

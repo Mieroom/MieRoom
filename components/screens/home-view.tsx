@@ -85,7 +85,6 @@ function CurrentLessonCard({
           今日の時間割を見る
           <Icon name="arrow" size={15} />
         </LinkButton>
-        <LinkButton href="/rooms">空き教室を見る</LinkButton>
       </div>
     </div>
   );
@@ -231,7 +230,7 @@ export function HomeView({
   return (
     <>
       <h1 className="sr-only">ホーム</h1>
-      {/* Phones: the class picker and 予約する each take a full row. From sm: one row, right-aligned. */}
+      {/* Phones: the class picker and 教室を予約する each take a full row. From sm: one row, right-aligned. */}
       <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
         <MyClassSelect
           classes={classes}
@@ -241,11 +240,11 @@ export function HomeView({
         />
         <LinkButton
           variant="primary"
-          href="/reservations/new"
+          href="/rooms"
           className="w-full sm:w-auto"
         >
           <Icon name="plus" size={16} />
-          予約する
+          教室を予約する
         </LinkButton>
       </div>
       {yearChanged ? (
