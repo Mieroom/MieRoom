@@ -330,3 +330,15 @@ describe("S23 の入り口", () => {
     });
   });
 });
+
+describe("休み・行事の日付の範囲の端", () => {
+  it("2000-01-01 と 2100-12-31 は、受け付ける", () => {
+    for (const date of ["2000-01-01", "2100-12-31"]) {
+      expect(
+        parseClosure({ startDate: date, endDate: "", name: "端", classId: "" })
+          .ok,
+        date,
+      ).toBe(true);
+    }
+  });
+});

@@ -413,3 +413,15 @@ describe("S26 の入り口", () => {
     expect(JSON.stringify(await response.json())).not.toMatch(/postgres|:p@/);
   });
 });
+
+describe("削除の影響: 0 件の項目は出さない", () => {
+  it("クラスの取り込みの状況・休み・行事、教室の受信機", () => {
+    expect(describeDeletion("classes", counts()).impacts).toEqual([
+      "過去の授業0件も消える",
+    ]);
+    expect(describeDeletion("rooms", counts()).impacts).toEqual([
+      "過去の授業0件は名前だけ残る",
+      "終わった予約0件・終わった使用止め0件も一緒に消える",
+    ]);
+  });
+});

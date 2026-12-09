@@ -250,3 +250,14 @@ describe("authenticateGateway (依頼文書 5)", () => {
     ).toBe("disabled");
   });
 });
+
+describe("先の時刻の許容は、5分", () => {
+  it("5分ちょうど先はそのまま、それを超えると、いまにする", () => {
+    const now = new Date("2026-11-06T00:30:00.000Z");
+    const edge = new Date("2026-11-06T00:35:00.000Z");
+    expect(effectiveOccurredAt(edge, now)).toEqual(edge);
+    expect(
+      effectiveOccurredAt(new Date("2026-11-06T00:35:00.001Z"), now),
+    ).toEqual(now);
+  });
+});

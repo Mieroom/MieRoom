@@ -245,3 +245,18 @@ describe("withQuery", () => {
     expect(withQuery("/a", { q: "a b&c" })).toBe("/a?q=a+b%26c");
   });
 });
+
+describe("全校の休みが終わったあと", () => {
+  it("次の平日は、営業日", () => {
+    // 1日だけの休み(月曜)の翌日
+    expect(
+      isBusinessDay("2026-11-24", [{ startDate: "2026-11-23", endDate: null }]),
+    ).toBe(true);
+    // 期間の休み(木・金)の次の月曜
+    expect(
+      isBusinessDay("2026-11-16", [
+        { startDate: "2026-11-12", endDate: "2026-11-13" },
+      ]),
+    ).toBe(true);
+  });
+});

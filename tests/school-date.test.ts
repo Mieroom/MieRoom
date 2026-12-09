@@ -3,12 +3,15 @@ import {
   addDays,
   addMonths,
   fiscalYearOfDate,
+  formatMonth,
   formatDate,
   formatLongDate,
   isSchoolDate,
   mondayOf,
+  monthOf,
   monthWeeks,
   parseWeekStart,
+  schoolDateTimeText,
   schoolMinutes,
   schoolToday,
   weekDates,
@@ -155,5 +158,26 @@ describe("表示の形式 (6-1)", () => {
 
   it("年つき", () => {
     expect(formatLongDate("2026-11-20")).toBe("2026/11/20(金)");
+  });
+});
+
+describe("日付の入力の形と、月・日時の表示", () => {
+  it("日付の形が違う値は、例外を出さずに断る", () => {
+    for (const value of [["2026-11-05"], "x2026-11-05", "2026-11-05x"]) {
+      expect(isSchoolDate(value), String(value)).toBe(false);
+    }
+  });
+
+  it("月曜始まりの月の表に、翌月だけの週は入れない", () => {
+    // 2026-06-01 は月曜。5月の表は 5/31(日)の週で終わる
+    expect(monthWeeks("2026-05").at(-1)?.[6]).toBe("2026-05-31");
+  });
+
+  it("月の取り出しと表示、日時の表示は日本時間", () => {
+    expect(monthOf("2026-11-05")).toBe("2026-11");
+    expect(formatMonth("2026-04")).toBe("2026年4月");
+    expect(schoolDateTimeText(new Date("2026-11-04T15:05:00Z"))).toBe(
+      "11/5 0:05",
+    );
   });
 });

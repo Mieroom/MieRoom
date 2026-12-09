@@ -1,3 +1,4 @@
+import { ABUSE_CASES } from "./abuse.cases";
 import { ACCESS_CASES } from "./access.cases";
 import { DELETION_CASES } from "./deletion.cases";
 import { DEVICE_CASES } from "./devices.cases";
@@ -46,4 +47,5 @@ export const ALL_CASES: readonly TestCase[] = [
   ...ROLE_CASES,
   ...INPUT_CASES,
   ...REAUTH_CASES,
+  ...ABUSE_CASES,
 ];

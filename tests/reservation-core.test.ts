@@ -15,12 +15,14 @@ import {
   effectiveStatus,
   isContinuous,
   lessonInBlock,
+  lessonsInBlocks,
   normalizeInput,
   orderMine,
   periodStartAt,
   reservationEndAt,
   reservationInBlock,
   reservationInputSchema,
+  reservationsTouchedByLessons,
   reservationStartAt,
   schoolInstant,
   slotRangeText,
@@ -689,5 +691,116 @@ describe("申請の入力の形", () => {
         slots: Array.from({ length: 9 }, () => "1"),
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("境目: コマの端と、重なりの数え方", () => {
+  it("8限後半(コマ8)を含む続きの枠は、正しい指定", () => {
+    expect(isContinuous([8])).toBe(true);
+    expect(isContinuous([7, 8])).toBe(true);
+  });
+
+  it("1限前半と8限後半の授業・使用止めも、申請の誤りになる(ME105、ME106)", () => {
+    for (const slot of [1, 8] as const) {
+      const base = {
+        roomActive: true,
+        date: "2026-11-16",
+        slots: [slot] as SlotNo[],
+        purpose: "自習",
+        note: "",
+        now: at("2026-11-10T00:00:00Z"),
+        closures: NO_CLOSURES,
+      };
+      expect(
+        checkApplication({
+          ...base,
+          slotStatuses: { ...ALL_FREE, [slot]: LESSON },
+        }),
+      ).toEqual([{ code: "ME105", slots: [slot] }]);
+      expect(
+        checkApplication({
+          ...base,
+          slotStatuses: { ...ALL_FREE, [slot]: { kind: "blocked" } },
+        }),
+      ).toEqual([{ code: "ME106", periods: [slot === 1 ? 1 : 4] }]);
+    }
+  });
+
+  const period3: BlockRange = {
+    startDate: "2026-11-20",
+    startPeriod: 3,
+    endDate: "2026-11-20",
+    endPeriod: 3,
+  };
+
+  it("予約の一部のコマだけが使用止めに入る場合も、重なりに数える", () => {
+    // コマ4は2限、コマ5は3限
+    expect(
+      reservationInBlock(period3, { date: "2026-11-20", slots: [4, 5] }),
+    ).toBe(true);
+  });
+
+  it("使用止めの時限が終わる時刻以降に始まる授業は、重ならない", () => {
+    const lesson = (startMinutes: number) => ({
+      date: "2026-11-20",
+      startMinutes,
+      endMinutes: startMinutes + 60,
+      cancelled: false,
+    });
+    expect(lessonInBlock(period3, lesson(15 * 60))).toBe(false); // 3限の終わりちょうど
+    expect(lessonInBlock(period3, lesson(15 * 60 + 15))).toBe(false); // 4限
+    expect(lessonInBlock(period3, lesson(15 * 60 - 1))).toBe(true);
+  });
+
+  it("終了時刻ちょうどの予約は、終わったものとして1回だけ出る", () => {
+    const ended = { date: "2026-11-16", slots: [5, 6] as SlotNo[] }; // 15:00 に終わる
+    const future = { date: "2026-11-17", slots: [1] as SlotNo[] };
+    expect(orderMine([ended, future], at("2026-11-16T06:00:00Z"))).toEqual([
+      future,
+      ended,
+    ]);
+  });
+
+  const lesson = (startMinutes: number, endMinutes: number, room = "304") => ({
+    date: "2026-11-20",
+    room,
+    startMinutes,
+    endMinutes,
+  });
+  // コマ3は 11:00〜11:45、コマ4は 11:45〜12:30
+  const reservation = {
+    id: "r1",
+    room: "304",
+    date: "2026-11-20",
+    slots: [3, 4] as SlotNo[],
+  };
+
+  it("MW402: 一部のコマ・一部の授業だけの重なりも、予約1件と数える", () => {
+    const first = lesson(11 * 60, 11 * 60 + 45);
+    expect(reservationsTouchedByLessons([first], [reservation])).toBe(1);
+    expect(
+      reservationsTouchedByLessons(
+        [first, lesson(15 * 60, 16 * 60)],
+        [reservation],
+      ),
+    ).toBe(1);
+  });
+
+  it("MW402: 予約の終わりちょうどに始まる授業は、重ならない", () => {
+    expect(
+      reservationsTouchedByLessons(
+        [lesson(12 * 60 + 30, 13 * 60 + 30)],
+        [reservation],
+      ),
+    ).toBe(0);
+  });
+
+  it("MW403: 同じ教室の使用止めに入る授業を数える。別の教室のものは数えない", () => {
+    const during = lesson(13 * 60 + 30, 15 * 60);
+    const own = { ...period3, room: "304" };
+    const other = { ...period3, room: "305" };
+    expect(lessonsInBlocks([during], [own])).toBe(1);
+    expect(lessonsInBlocks([during], [other])).toBe(0);
+    expect(lessonsInBlocks([during], [other, own])).toBe(1);
   });
 });
