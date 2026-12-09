@@ -12,6 +12,7 @@ import {
 } from "@/lib/domain/periods";
 import {
   checkApplicationDate,
+  firstApplicableDate,
   isBusinessDay,
   previousBusinessDay,
 } from "@/lib/domain/reservation-rules";
@@ -279,6 +280,60 @@ describe("S04 の予約ボタン", () => {
       { kind: "blocked" },
     ] as const) {
       expect(isButtonSlot(status), status.kind).toBe(false);
+    }
+  });
+});
+
+describe("予約画面の初めの日付 (S06・S12。日付がないとき)", () => {
+  // 2026-12-09 は水曜。
+  const at = (text: string) => new Date(`${text}+09:00`);
+  const first = (
+    text: string,
+    closures: { startDate: string; endDate: string | null }[] = [],
+  ) => firstApplicableDate(at(text), closures);
+
+  it("水曜の 12:00 より前は木曜、12:00 以降は金曜(営業日の締めは、前の営業日の 12:00)", () => {
+    expect(first("2026-12-09T11:59:00")).toBe("2026-12-10");
+    expect(first("2026-12-09T12:00:00")).toBe("2026-12-11");
+  });
+
+  it("金曜の 12:00 以降は、土・日・月をとばして火曜。12:00 より前は、土日をとばして月曜", () => {
+    expect(first("2026-12-11T12:00:00")).toBe("2026-12-15");
+    expect(first("2026-12-11T11:59:00")).toBe("2026-12-14");
+  });
+
+  it("土曜・日曜に開いても、月曜の締めは金曜 12:00 なので、火曜", () => {
+    expect(first("2026-12-12T09:00:00")).toBe("2026-12-15");
+    expect(first("2026-12-13T09:00:00")).toBe("2026-12-15");
+  });
+
+  it("全校の休みの日は、営業日ではないので、とばす", () => {
+    // 木曜・金曜が休み: 水曜の午前なら、月曜(締めは、休みの前の水曜 12:00)
+    expect(
+      first("2026-12-09T09:00:00", [
+        { startDate: "2026-12-10", endDate: "2026-12-11" },
+      ]),
+    ).toBe("2026-12-14");
+  });
+
+  it("申請できる営業日が 30 日のうちにないときは null", () => {
+    expect(
+      first("2026-12-09T09:00:00", [
+        { startDate: "2026-12-10", endDate: "2027-02-28" },
+      ]),
+    ).toBeNull();
+  });
+
+  it("返す日は、いつも申請できる日(checkApplicationDate が ok)", () => {
+    for (const text of [
+      "2026-12-09T09:00:00",
+      "2026-12-09T13:00:00",
+      "2026-12-11T13:00:00",
+      "2026-12-12T09:00:00",
+    ]) {
+      const date = first(text);
+      expect(date, text).not.toBeNull();
+      expect(checkApplicationDate(date!, at(text), []).ok, text).toBe(true);
     }
   });
 });

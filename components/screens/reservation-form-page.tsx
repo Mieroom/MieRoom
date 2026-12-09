@@ -1,6 +1,10 @@
 import "server-only";
 import { parseSlotNo } from "@/lib/domain/periods";
-import { checkApplicationDate } from "@/lib/domain/reservation-rules";
+import {
+  APPLICATION_WINDOW_DAYS,
+  checkApplicationDate,
+  firstApplicableDate,
+} from "@/lib/domain/reservation-rules";
 import {
   addDays,
   fiscalYearOfDate,
@@ -29,13 +33,26 @@ export async function ReservationFormPage({
   const now = new Date();
   const today = schoolToday(now);
   const requestedDate = one(params.date);
-  const date = isSchoolDate(requestedDate) ? requestedDate : addDays(today, 1);
-  // The rooms with the state of every slot of the day: 授業, 使用止め, 予約 (R4-1).
-  const [{ rooms }, closures, user] = await Promise.all([
-    loadRoomRows(date, fiscalYearOfDate(date), now),
-    listSchoolClosures(addDays(date, -60), date),
-    getCurrentUser(),
-  ]);
+  // Without a date: the first 営業日 that can be applied for now (R4-2, R4-3). That needs the
+  // closures of the whole window; with a date, the ones just before it are enough.
+  let date: string;
+  let closures: Awaited<ReturnType<typeof listSchoolClosures>>;
+  let rooms: Awaited<ReturnType<typeof loadRoomRows>>["rooms"];
+  if (isSchoolDate(requestedDate)) {
+    date = requestedDate;
+    [{ rooms }, closures] = await Promise.all([
+      loadRoomRows(date, fiscalYearOfDate(date), now),
+      listSchoolClosures(addDays(date, -60), date),
+    ]);
+  } else {
+    closures = await listSchoolClosures(
+      addDays(today, -60),
+      addDays(today, APPLICATION_WINDOW_DAYS),
+    );
+    date = firstApplicableDate(now, closures) ?? addDays(today, 1);
+    ({ rooms } = await loadRoomRows(date, fiscalYearOfDate(date), now));
+  }
+  const user = await getCurrentUser();
   const requestedRoom = one(params.room);
   const roomId = rooms.find((room) => room.id === requestedRoom)?.id ?? null;
   // MW203 (S12 only): for each slot, the homeroom classes that have a lesson without a room.

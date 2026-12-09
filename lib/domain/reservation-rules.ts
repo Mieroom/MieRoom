@@ -53,3 +53,24 @@ export function checkApplicationDate(
   if (!beforeDeadline) return { ok: false, code: "ME101", deadlineDate };
   return { ok: true, deadlineDate };
 }
+
+/**
+ * The date S06 and S12 open with when none is given: the first 営業日 that can be applied
+ * for now (R4-2, R4-3). null when there is none within the 30 days.
+ */
+export function firstApplicableDate(
+  now: Date,
+  closures: readonly SchoolClosure[],
+): string | null {
+  const today = schoolToday(now);
+  for (let offset = 0; offset <= APPLICATION_WINDOW_DAYS; offset += 1) {
+    const date = addDays(today, offset);
+    if (
+      isBusinessDay(date, closures) &&
+      checkApplicationDate(date, now, closures).ok
+    ) {
+      return date;
+    }
+  }
+  return null;
+}
