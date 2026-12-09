@@ -220,20 +220,30 @@ export function RoomsView({
                       </Link>
                     )}
                   </Td>
-                  {SLOTS.map((slot) => (
-                    <Td
-                      key={slot.no}
-                      className={
-                        slot.periodNo === periodNo ? "bg-[#f2f5ff]" : ""
-                      }
-                    >
-                      <SlotCell
-                        status={room.slots[slot.no]}
-                        href={reserveHref(room.id, slot.no)}
-                        label={`${room.name} ${slot.label}を予約`}
-                      />
-                    </Td>
-                  ))}
+                  {SLOTS.map((slot) => {
+                    const status = room.slots[slot.no];
+                    const href = reserveHref(room.id, slot.no);
+                    const bookable = href !== null && isButtonSlot(status);
+                    return (
+                      <Td
+                        key={slot.no}
+                        // Grey: cannot be reserved from here. The badge keeps its colour.
+                        className={
+                          !bookable
+                            ? "bg-[#e6e9f0]"
+                            : slot.periodNo === periodNo
+                              ? "bg-[#f2f5ff]"
+                              : ""
+                        }
+                      >
+                        <SlotCell
+                          status={status}
+                          href={href}
+                          label={`${room.name} ${slot.label}を予約`}
+                        />
+                      </Td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
