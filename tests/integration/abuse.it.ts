@@ -124,12 +124,17 @@ async function fresh() {
   });
 }
 
-type RequestSpec = { body: string; contentType: string };
+type RequestSpec = {
+  body: string;
+  contentType: string;
+  /** 例: content-length。new Request では付かないので、付けたい入り口にだけ渡す。 */
+  headers?: Record<string, string>;
+};
 
 function request(
   url: string,
   sender: Sender,
-  { body, contentType }: RequestSpec,
+  { body, contentType, headers }: RequestSpec,
 ): NextRequest {
   const auth: Record<string, string> =
     sender === "gateway"
@@ -138,7 +143,7 @@ function request(
   session.user = sender === "gateway" ? null : USERS[sender];
   return new NextRequest(`https://${HOST}${url}`, {
     method: "POST",
-    headers: { host: HOST, "content-type": contentType, ...auth },
+    headers: { host: HOST, "content-type": contentType, ...auth, ...headers },
     body,
   });
 }
@@ -795,12 +800,29 @@ describe("全部の入り口への異常値(14-19 #3)", () => {
         violations.push(`${route} 文字を送る: ${asText.status}`);
       }
       for (const { label, spec } of BROKEN) {
-        const { status } = await handler(request(route, "admin", spec));
+        // 本物の通信には Content-Length が付く。付けないと、フォームを読む前に 411 で返ってしまう。
+        const sized = {
+          ...spec,
+          headers: { "content-length": String(Buffer.byteLength(spec.body)) },
+        };
+        const { status } = await handler(request(route, "admin", sized));
         if (status >= 500) violations.push(`${route} ${label}: ${status}`);
+        if (status === 411)
+          violations.push(`${route} ${label}: 長さを付けたのに 411`);
       }
     }
 
     const unlock = "/admin/import/unlock";
+    // 例外解除は、締めの期間(11 月は 26 日から)でないと、DB を見る前に断る。基準の 11/10 のままでは、
+    // 異常な値が DB まで届かず、入り口の確認が試されない。
+    vi.setSystemTime(new Date("2026-11-30T10:00:00+09:00"));
+    const good = new FormData();
+    good.set("classId", ID.classA);
+    good.set("month", "2026-11");
+    // 比較: 正しい値は 200(この道が、DB まで通じていることの確認)
+    expect((await importUnlock(await formRequest(unlock, good))).status).toBe(
+      200,
+    );
     const values = HOSTILE.filter(([, value]) => typeof value === "string");
     for (const key of ["classId", "month"]) {
       for (const [label, value] of values) {

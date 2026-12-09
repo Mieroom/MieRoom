@@ -13,7 +13,11 @@ import {
   type ImportContext,
   type ImportItem,
 } from "@/lib/domain/timetable-import";
-import type { ImportMasters } from "@/lib/domain/timetable-csv";
+import {
+  MAX_FILE_ROWS,
+  parseTimetableFile,
+  type ImportMasters,
+} from "@/lib/domain/timetable-csv";
 import { demoTexts } from "./support/master-source";
 
 const HEAD =
@@ -1051,6 +1055,250 @@ describe("確認の結果: 取り込めるかどうかと、取り込む中身 (
       expect(
         codes(one(april, { ...starts, today: "2027-04-01" }), "error"),
       ).toEqual([]);
+    });
+  });
+});
+
+describe("CSV の読み込み: 検出できなかった境目 (段階 F)", () => {
+  const parse = (rows: string[][], masters: ImportMasters = MASTERS) =>
+    parseTimetableFile(enc(csv(rows)), masters);
+  type Parsed = ReturnType<typeof parse>;
+  // 1 行だけ壊した表では、その日が空になって ME412 も付く。ここでは見ない。
+  const core = (p: Parsed) => errs(p).filter((c) => c !== "ME412");
+  const errs = (p: Parsed) =>
+    p.issues.filter((i) => i.level === "error").map((i) => i.code);
+  /** goodRows の最初の行だけを、変える。 */
+  const withFirst = (over: Record<string, string>, month = "2026-11") => {
+    const rows = goodRows(month);
+    rows[0] = row(rows[0][1], over, month);
+    return rows;
+  };
+
+  it("時刻は、時 0〜23 と 分 00〜59 の形だけ。前後に文字がついたもの・桁が違うものは、読めない(ME414)", () => {
+    for (const bad of [
+      "24:00",
+      "9:60",
+      "99:99",
+      "x9:15",
+      "9:15x",
+      "915",
+      "9:5",
+    ]) {
+      expect(errs(parse(withFirst({ 開始: bad }))), `開始 ${bad}`).toContain(
+        "ME414",
+      );
+      expect(errs(parse(withFirst({ 終了: bad }))), `終了 ${bad}`).toContain(
+        "ME414",
+      );
+    }
+    // 時は 1 桁でも 2 桁でもよい
+    expect(errs(parse(withFirst({ 開始: "09:15" })))).toEqual([]);
+  });
+
+  it("引用符が閉じていないファイルは、文字として読めない(ME401)。何も取り出さない", () => {
+    const result = parseTimetableFile(enc(HEAD + '\r\n"abc'), MASTERS);
+    expect(errs(result)).toEqual(["ME401"]);
+    expect(result.parsed).toBeNull();
+  });
+
+  it("行番号は、見出しを 1 行目として数える。空行も 1 行に数える", () => {
+    const rows = goodRows();
+    rows[2] = row(rows[2][1], { 区分: "でたらめ" });
+    const issue = parse(rows).issues.find((i) => i.code === "ME414");
+    expect(issue?.line).toBe(4);
+    const lines = csv(goodRows()).split("\r\n");
+    lines.splice(3, 0, ""); // 見出し + 2 行の後に、空行
+    lines[4] = row("2026-11-04", { 区分: "でたらめ" }).join(",");
+    const result = parseTimetableFile(enc(lines.join("\r\n")), MASTERS);
+    expect(result.issues.find((i) => i.code === "ME414")?.line).toBe(5);
+  });
+
+  it("ちょうど 1,000 行までは、多すぎにならない", () => {
+    const rows = Array.from({ length: MAX_FILE_ROWS }, () => row("2026-11-02"));
+    expect(errs(parse(rows))).not.toContain("ME418");
+  });
+
+  it("ME403: 翌月の最終入力日が、行によって違う", () => {
+    const rows = goodRows();
+    rows[0] = row(rows[0][1], { 翌月の最終入力日: "2026-12-03" });
+    rows[1] = row(rows[1][1], { 翌月の最終入力日: "2026-12-04" });
+    expect(errs(parse(rows))).toContain("ME403");
+  });
+
+  it("見出しだけで、データの行がない(ME414)。止まらない", () => {
+    const result = parseTimetableFile(enc(HEAD + "\r\n"), MASTERS);
+    expect(errs(result)).toEqual(["ME414"]);
+    expect(result.issues[0].line).toBe(2);
+    expect(result.parsed).toBeNull();
+  });
+
+  it("対象年月は、6 桁の数字で、月が 01〜12 のときだけ。ほかは月を読めない(ME414)", () => {
+    for (const bad of [
+      "202613",
+      "202600",
+      "20261",
+      "2026110",
+      "x202611",
+      "202611x",
+      "2026-11",
+    ]) {
+      const result = parse(withFirst({ 対象年月: bad }));
+      expect(result.month, bad).toBeNull();
+      expect(errs(result), bad).toContain("ME414");
+    }
+    expect(parse(goodRows("2026-12")).month).toBe("2026-12");
+    expect(parse(goodRows("2026-01")).month).toBe("2026-01");
+  });
+
+  it("当月の最終入力日: 日付として読めなければ ME414、読めても月末でなければ ME411", () => {
+    for (const bad of ["abc", "2026-11-3", "2026/11/30"]) {
+      const codes = errs(parse(goodRows("2026-11", { 当月の最終入力日: bad })));
+      expect(codes, bad).toContain("ME414");
+      expect(codes, bad).not.toContain("ME411");
+    }
+    const codes = errs(
+      parse(goodRows("2026-11", { 当月の最終入力日: "2026-11-29" })),
+    );
+    expect(codes).toContain("ME411");
+    expect(codes).not.toContain("ME414");
+  });
+
+  it("翌月の最終入力日は、翌月の 1 日から 11 日まで。形が違うものは ME414", () => {
+    const codesFor = (value: string) =>
+      errs(parse(goodRows("2026-11", { 翌月の最終入力日: value })));
+    for (const ok of ["2026-12-01", "2026-12-11"]) {
+      expect(codesFor(ok), ok).not.toContain("ME414");
+    }
+    for (const bad of ["2026-11-30", "2026-12-12", "2026-12-1", "abc"]) {
+      expect(codesFor(bad), bad).toContain("ME414");
+    }
+  });
+
+  it("MW401: 無効なマスタは、同じ名前を何度使っても、警告は 1 回", () => {
+    const rows = goodRows();
+    for (const i of [0, 1, 2]) {
+      rows[i] = row(rows[i][1], {
+        科目: "旧教科",
+        講師: "退職者",
+        教室: "旧教室",
+      });
+    }
+    const warnings = parse(rows).issues.filter((i) => i.code === "MW401");
+    expect(warnings).toHaveLength(3); // 教科・講師・教室 が 1 回ずつ
+  });
+
+  it("3月のファイル: 4月 11 日までは読み飛ばし、4月 12 日からは範囲外(ME417)", () => {
+    const march = (date: string) => [
+      ...goodRows("2027-03", { 翌月の最終入力日: "2027-04-05" }),
+      row(date, { 翌月の最終入力日: "2027-04-05" }, "2027-03"),
+    ];
+    const skipped = parse(march("2027-04-11"));
+    expect(errs(skipped)).toEqual([]);
+    expect(skipped.parsed?.skippedRows).toBe(1);
+    expect(
+      skipped.parsed?.lessons.every((l) => l.date.startsWith("2027-03")),
+    ).toBe(true);
+    const outside = parse(march("2027-04-12"));
+    expect(errs(outside)).toEqual(["ME417"]);
+    expect(outside.issues.find((i) => i.code === "ME417")?.line).toBe(
+      goodRows("2027-03").length + 2,
+    );
+  });
+
+  it("休み・行事の名前: 空はだめ(ME414)。20 文字までは通り、21 文字はだめ", () => {
+    const closure = (name: string) =>
+      withFirst({
+        区分: "休み・行事",
+        科目: name,
+        開始: "",
+        終了: "",
+        講師: "",
+        教室: "",
+      });
+    const ok = parse(closure("あ".repeat(20)));
+    expect(errs(ok)).toEqual([]);
+    expect(ok.parsed?.closures).toEqual([
+      { date: "2026-11-02", name: "あ".repeat(20) },
+    ]);
+    expect(core(parse(closure("あ".repeat(21))))).toEqual(["ME414"]);
+    expect(core(parse(closure("")))).toEqual(["ME414"]);
+  });
+
+  it("終了が開始と同じか前なら ME416(ME419 ではない)", () => {
+    for (const [start, end] of [
+      ["9:15", "9:15"],
+      ["10:45", "9:15"],
+    ]) {
+      expect(core(parse(withFirst({ 開始: start, 終了: end })))).toEqual([
+        "ME416",
+      ]);
+    }
+  });
+
+  it("開始が読めない行どうしを、同じ日の同じ時刻とは見なさない(ME415 を付けない)", () => {
+    const rows = goodRows();
+    rows[0] = row(rows[0][1], { 開始: "x" });
+    rows.push(row(rows[0][1], { 開始: "y", 時限: "2限" }));
+    const codes = core(parse(rows));
+    expect(codes).toEqual(["ME414", "ME414"]);
+  });
+
+  it("同じ講師を何度書いても、1 人として保存する", () => {
+    const result = parse(withFirst({ 講師: "岸本、岸本、石原、岸本" }));
+    expect(errs(result)).toEqual([]);
+    expect(result.parsed?.lessons[0].teachers).toEqual(["岸本", "石原"]);
+  });
+
+  it("固定の授業で教室が空なら、教室の欄の誤り(ME414)。マスタにない教室(ME409)ではない", () => {
+    const codes = errs(parse(withFirst({ 教室: "" })));
+    expect(codes).toContain("ME414");
+    expect(codes).not.toContain("ME409");
+  });
+
+  it("エラーが 1 つでもあれば、取り込む中身(parsed)は返さない。クラスと月は返す", () => {
+    const result = parse(withFirst({ 開始: "9:30" }));
+    expect(errs(result)).toContain("ME419");
+    expect(result.parsed).toBeNull();
+    expect(result.className).toBe("A1年");
+    expect(result.month).toBe("2026-11");
+  });
+
+  describe("ME412: 授業も休み・行事もない平日 (R3-8)", () => {
+    const issueText = (rows: string[][]) =>
+      parse(rows).issues.find((i) => i.code === "ME412")?.message;
+
+    it("翌月の最終入力日の当日まで確かめる(その日が空なら、エラー)", () => {
+      const rows = [
+        ...goodRows("2026-11", { 翌月の最終入力日: "2026-12-03" }),
+        row("2026-12-01", { 翌月の最終入力日: "2026-12-03" }),
+        row("2026-12-02", { 翌月の最終入力日: "2026-12-03" }),
+      ];
+      const text = issueText(rows);
+      expect(text).toBe(MESSAGES.ME412("12/3"));
+    });
+
+    it("金曜日も確かめる。土日は確かめない", () => {
+      const rows = goodRows().filter((r) => r[1] !== "2026-11-06"); // 金
+      expect(issueText(rows)).toBe(MESSAGES.ME412("11/6"));
+      expect(issueText(goodRows())).toBeUndefined(); // 土日の行がなくても、エラーにならない
+    });
+
+    it("空の日は 8 日まで書き、9 日以上は「ほか○日」にする", () => {
+      const days = goodRows().map((r) => r[1]);
+      const shown = (count: number) =>
+        days
+          .slice(0, count)
+          .map((d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`)
+          .join("、");
+      const without = (count: number) =>
+        goodRows().filter((r) => !days.slice(0, count).includes(r[1]));
+      expect(issueText(without(8))).toBe(MESSAGES.ME412(shown(8)));
+      expect(issueText(without(9))).toBe(
+        MESSAGES.ME412(`${shown(8)}、ほか1日`),
+      );
+      expect(issueText(without(12))).toBe(
+        MESSAGES.ME412(`${shown(8)}、ほか4日`),
+      );
     });
   });
 });
