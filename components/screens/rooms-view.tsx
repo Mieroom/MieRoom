@@ -23,6 +23,7 @@ import {
   type SlotNo,
 } from "@/lib/domain/periods";
 import {
+  isButtonSlot,
   slotStatusLabel,
   type RoomRow,
   type SlotStatus,
@@ -72,8 +73,8 @@ function SlotStatusDetail({
 }
 
 /**
- * One cell of the table. 空き and 仮予約あり are buttons to S06 on the days an application
- * can be made (they open it with this slot checked); the other statuses are plain.
+ * One cell of the table. 空き is a button to S06 on the days an application can be made
+ * (it opens S06 with this slot checked); the other statuses, 仮予約あり too, are plain.
  */
 function SlotCell({
   status,
@@ -84,7 +85,7 @@ function SlotCell({
   href: string | null;
   label: string;
 }) {
-  if (href === null || (status.kind !== "free" && status.kind !== "pending")) {
+  if (href === null || !isButtonSlot(status)) {
     return <SlotStatusDetail status={status} />;
   }
   return (

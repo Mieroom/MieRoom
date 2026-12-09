@@ -13,6 +13,10 @@ export type SlotStatus =
 export const isSelectable = (status: SlotStatus): boolean =>
   status.kind !== "lesson" && status.kind !== "blocked";
 
+/** The 空き button of S04 (the table): only 空き. 仮予約あり is not a button (it can still be chosen on S06). */
+export const isButtonSlot = (status: SlotStatus): boolean =>
+  status.kind === "free";
+
 /** 「空き」を押して来たとき (S06): the pressed slot is checked, if it can be reserved. Otherwise nothing is checked. */
 export function initialSlots(
   statuses: Record<SlotNo, SlotStatus> | null,

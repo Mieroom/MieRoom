@@ -18,6 +18,7 @@ import {
 import {
   ALL_FREE,
   initialSlots,
+  isButtonSlot,
   slotStatusLabel,
 } from "@/lib/domain/room-status";
 import { activeItem, menuFor } from "@/lib/nav";
@@ -265,5 +266,19 @@ describe("予約画面の初期の枠 (S06。S04 の「空き」から来たと�
   it("枠の指定がない(教室名の下の「予約」から来た)・教室が未選択のときは、何もチェックしない", () => {
     expect(initialSlots(statuses, null)).toEqual([]);
     expect(initialSlots(null, 1)).toEqual([]);
+  });
+});
+
+describe("S04 の予約ボタン", () => {
+  it("ボタンになるのは「空き」だけ。仮予約あり・予約済み・授業・使用止めは、ボタンにしない", () => {
+    expect(isButtonSlot({ kind: "free" })).toBe(true);
+    for (const status of [
+      { kind: "pending" },
+      { kind: "reserved" },
+      { kind: "lesson", className: "A" },
+      { kind: "blocked" },
+    ] as const) {
+      expect(isButtonSlot(status), status.kind).toBe(false);
+    }
   });
 });
