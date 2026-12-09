@@ -115,15 +115,19 @@ export function RoomsView({
   undecidedClasses: string[];
   /** 申請できる日 (R4-2, R4-3): the reserve button is offered only then. */
   canApply: boolean;
-  /** 先生: the 代理入力 (S12) link under each room. */
+  /** 先生・管理者: the buttons open 代理入力 (S12), shown as 「予約」; no own 申請 (S06). */
   canProxy?: boolean;
   basePath?: string;
 }) {
   const neighbors = neighborDates(date, today);
   // 申請できる日だけ。slot を付けると、その枠にチェックが入った状態で開く。
+  // 先生・管理者 (canProxy): the same buttons open 代理入力 (S12), shown as 「予約」.
   const reserveHref = (roomId: string, slotNo?: SlotNo) =>
     canApply
-      ? withQuery("/reservations/new", { room: roomId, date, slot: slotNo })
+      ? withQuery(
+          canProxy ? "/teacher/reservations/new" : "/reservations/new",
+          { room: roomId, date, slot: slotNo },
+        )
       : null;
 
   return (
@@ -187,8 +191,9 @@ export function RoomsView({
         {formatDate(date, today)} / {rooms.length}教室を表示
         {canApply && (
           <p className="mt-1">
-            「空き」を押すと、その枠で予約を申請できます。
-            {canProxy && "代理入力は、教室名の下の「代理入力」から開けます。"}
+            {canProxy
+              ? "「空き」を押すと、その枠で予約を入力できます(代理入力)。"
+              : "「空き」を押すと、その枠で予約を申請できます。"}
           </p>
         )}
       </div>
@@ -234,18 +239,6 @@ export function RoomsView({
                         >
                           予約
                         </Link>
-                        {canProxy && (
-                          <Link
-                            href={withQuery("/teacher/reservations/new", {
-                              room: room.id,
-                              date,
-                            })}
-                            aria-label={`${room.name}を代理入力`}
-                            className={roomLinkClass}
-                          >
-                            代理入力
-                          </Link>
-                        )}
                       </div>
                     )}
                   </Td>

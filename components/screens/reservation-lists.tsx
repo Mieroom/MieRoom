@@ -463,7 +463,7 @@ export function TeacherHomeView({
             <LinkButton href="/teacher/reservations">予約の一覧</LinkButton>
             <LinkButton variant="primary" href="/rooms">
               <Icon name="plus" size={16} />
-              代理入力(教室を選ぶ)
+              予約(教室を選ぶ)
             </LinkButton>
             <LinkButton href="/teacher/blocks">使用止め</LinkButton>
           </>
@@ -524,7 +524,7 @@ export function TeacherReservationsView({
         actions={
           <LinkButton variant="primary" href="/rooms">
             <Icon name="plus" size={16} />
-            代理入力(教室を選ぶ)
+            予約(教室を選ぶ)
           </LinkButton>
         }
       />
