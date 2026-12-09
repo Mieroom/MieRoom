@@ -38,6 +38,25 @@ const PATHS = {
     </>
   ),
   plus: <path d="M12 4v16M4 12h16" />,
+  plusCircle: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v8m-4-4h8" />
+    </>
+  ),
+  desk: (
+    <>
+      <path d="M2.5 10h11M4.5 10v10m7-10v10" />
+      <path d="M21 5v15m-4.5-6H21m-4.5 0v6" />
+    </>
+  ),
+  clipboard: (
+    <>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 4a3 2 0 0 1 6 0v2H9Z" />
+      <path d="m9 13 2 2 4-4" />
+    </>
+  ),
   star: (
     <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z" />
   ),

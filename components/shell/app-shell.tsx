@@ -58,6 +58,11 @@ export function AppShell({
   const [signingOut, startSignOut] = useTransition();
   const pathname = usePathname();
   const sections = menuFor(role);
+  // 学生 on a phone: the few items sit in a bar at the bottom instead of the menu
+  // behind a button (2026-12-09). 先生 and 時間割管理者 have too many for a bar.
+  const bottomBar = role === "student";
+  const hrefOf = (item: NavItem) =>
+    sampleScreenId ? `/_dev/${item.id}?role=${role}` : item.href;
   const current: NavItem | null = sampleScreenId
     ? itemById(sampleScreenId)
     : activeItem(pathname);
@@ -98,7 +103,7 @@ export function AppShell({
       )}
       <aside
         aria-label="メインメニュー"
-        className={`fixed inset-y-0 left-0 z-40 flex w-[245px] flex-col overflow-hidden border-r border-line bg-white px-3 pt-5 transition-transform sm:sticky sm:top-0 sm:h-dvh sm:w-auto sm:translate-x-0 sm:shadow-none lg:px-4 print:hidden ${
+        className={`${bottomBar ? "max-sm:hidden " : ""}fixed inset-y-0 left-0 z-40 flex w-[245px] flex-col overflow-hidden border-r border-line bg-white px-3 pt-5 transition-transform sm:sticky sm:top-0 sm:h-dvh sm:w-auto sm:translate-x-0 sm:shadow-none lg:px-4 print:hidden ${
           menuOpen
             ? "translate-x-0 shadow-[10px_0_50px_#14246b24]"
             : "-translate-x-full"
@@ -142,11 +147,7 @@ export function AppShell({
                       <Link
                         key={item.id}
                         ref={active ? activeRef : undefined}
-                        href={
-                          sampleScreenId
-                            ? `/_dev/${item.id}?role=${role}`
-                            : item.href
-                        }
+                        href={hrefOf(item)}
                         aria-current={active ? "page" : undefined}
                         onClick={() => setMenuOpen(false)}
                         className={`flex items-center gap-3 rounded-[9px] px-3 py-2 font-medium transition-colors hover:bg-[#edf0f5] hover:text-navy ${ITEM_PAD[role]} ${
@@ -200,56 +201,107 @@ export function AppShell({
               {ROLE_LABEL[role]}
             </span>
             {!sampleScreenId && (
-              <>
-                <button
-                  type="button"
-                  aria-label="ログアウト"
-                  title="ログアウト"
-                  onClick={() => setConfirmSignOut(true)}
-                  className="inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-white hover:bg-[#f6f8fc]"
-                >
-                  <Icon name="logout" />
-                </button>
-                {/* showModal puts it in the top layer: the menu's transform and
-                    overflow do not clip it. */}
-                <ConfirmDialog
-                  open={confirmSignOut}
-                  message="ログアウトしますか?"
-                  confirmLabel="ログアウトする"
-                  cancelLabel="キャンセル"
-                  busy={signingOut}
-                  onYes={() => startSignOut(() => signOutAction())}
-                  onNo={() => setConfirmSignOut(false)}
-                />
-              </>
+              <button
+                type="button"
+                aria-label="ログアウト"
+                title="ログアウト"
+                onClick={() => setConfirmSignOut(true)}
+                className="inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-white hover:bg-[#f6f8fc]"
+              >
+                <Icon name="logout" />
+              </button>
             )}
           </div>
         </div>
       </aside>
 
       <div className="min-w-0">
-        {/* Phones only: the button that opens the menu, and the screen's name. It stays
-            at the top while the page scrolls (z-20: above sticky table cells, below the
-            open menu). From sm the menu is always in view and today, the role and
-            ログアウト sit under it, so there is no band. */}
+        {/* Phones only: the screen's name, with the button that opens the menu (学生:
+            ログアウト instead, as there is no menu to hold it). It stays at the top
+            while the page scrolls (z-20: above sticky table cells, below the open
+            menu). From sm the menu is always in view and today, the role and ログアウト
+            sit under it, so there is no band. */}
         <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-white px-4 sm:hidden print:hidden">
-          <button
-            type="button"
-            aria-label="メニューを開く"
-            aria-expanded={menuOpen}
-            className="inline-grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-white hover:bg-[#f6f8fc]"
-            onClick={() => setMenuOpen(true)}
-          >
-            <Icon name="menu" />
-          </button>
+          {!bottomBar && (
+            <button
+              type="button"
+              aria-label="メニューを開く"
+              aria-expanded={menuOpen}
+              className="inline-grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-white hover:bg-[#f6f8fc]"
+              onClick={() => setMenuOpen(true)}
+            >
+              <Icon name="menu" />
+            </button>
+          )}
           <div className="truncate text-sm font-semibold text-ink">
             {current?.label ?? "ミエルーム"}
           </div>
+          {bottomBar && !sampleScreenId && (
+            <button
+              type="button"
+              aria-label="ログアウト"
+              title="ログアウト"
+              onClick={() => setConfirmSignOut(true)}
+              className="ml-auto inline-grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-white hover:bg-[#f6f8fc]"
+            >
+              <Icon name="logout" />
+            </button>
+          )}
         </header>
-        <main className="mx-auto max-w-[1490px] px-4 pb-10 pt-6 sm:px-8 sm:pt-8 print:p-0">
+        {/* max-sm pb: room for the bottom bar, so the last lines are not under it. */}
+        <main
+          className={`mx-auto max-w-[1490px] px-4 pb-10 pt-6 sm:px-8 sm:pt-8 print:p-0 ${
+            bottomBar
+              ? "max-sm:pb-[calc(6rem+env(safe-area-inset-bottom))] max-sm:print:pb-0"
+              : ""
+          }`}
+        >
           {children}
         </main>
       </div>
+
+      {/* Icons only; each link keeps the screen's name for screen readers, and the
+          band above shows the name of the open screen. */}
+      {bottomBar && (
+        <nav
+          aria-label="下のメニュー"
+          className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] sm:hidden print:hidden"
+        >
+          {sections
+            .flatMap((section) => section.items)
+            .map((item) => {
+              const active = item.id === currentId;
+              return (
+                <Link
+                  key={item.id}
+                  href={hrefOf(item)}
+                  aria-label={item.label}
+                  title={item.label}
+                  aria-current={active ? "page" : undefined}
+                  className={`grid h-14 flex-1 place-items-center ${
+                    active ? "bg-[#e8ecff] text-brand-dark" : "text-[#4a576c]"
+                  }`}
+                >
+                  <Icon name={item.icon} size={24} />
+                </Link>
+              );
+            })}
+        </nav>
+      )}
+
+      {/* Outside the menu: on phones the menu is not there for 学生. showModal puts it
+          in the top layer, so nothing clips it. */}
+      {!sampleScreenId && (
+        <ConfirmDialog
+          open={confirmSignOut}
+          message="ログアウトしますか?"
+          confirmLabel="ログアウトする"
+          cancelLabel="キャンセル"
+          busy={signingOut}
+          onYes={() => startSignOut(() => signOutAction())}
+          onNo={() => setConfirmSignOut(false)}
+        />
+      )}
     </div>
   );
 }

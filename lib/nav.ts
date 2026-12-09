@@ -15,6 +15,9 @@ export type NavIcon =
   | "rooms"
   | "teachers"
   | "plus"
+  | "plusCircle"
+  | "desk"
+  | "clipboard"
   | "file"
   | "check"
   | "edit"
@@ -60,7 +63,7 @@ const SECTIONS: { label: string; items: NavItem[] }[] = [
         id: "s04",
         label: "空き教室",
         href: "/rooms",
-        icon: "rooms",
+        icon: "desk",
         minRole: "student",
       },
       {
@@ -74,14 +77,14 @@ const SECTIONS: { label: string; items: NavItem[] }[] = [
         id: "s06",
         label: "予約する",
         href: "/reservations/new",
-        icon: "plus",
+        icon: "plusCircle",
         minRole: "student",
       },
       {
         id: "s07",
         label: "自分の予約",
         href: "/reservations",
-        icon: "file",
+        icon: "clipboard",
         minRole: "student",
       },
     ],
