@@ -259,6 +259,20 @@ ok`,
     ).not.toContain(E2E_GATEWAY_KEY);
   });
 
+  it("時間の上限: DOM 型 XSS は 20 分まで。全体は、それに足りる長さで、ジョブの上限に収まる", () => {
+    const minutes = (key: string) =>
+      Number(new RegExp(`${key}: (\\d+)`).exec(plan)?.[1]);
+    const rule = minutes("maxRuleDurationInMins");
+    const total = minutes("maxScanDurationInMins");
+    const job = Number(/timeout-minutes: (\d+)/.exec(workflow)?.[1]);
+    // 2 回目の管理者の回は、DOM 型 XSS が 10 分ちょうどで打ち切られた (統計の 620 秒)
+    expect(rule).toBeGreaterThanOrEqual(20);
+    // ほかの規則の合計 (約 8 分) と余裕が入る
+    expect(total).toBeGreaterThanOrEqual(rule + 15);
+    // 巡回・受け身の検査・準備の分 (約 40 分) を足しても、ジョブの上限に収まる
+    expect(total + 40).toBeLessThanOrEqual(job);
+  });
+
   it("ZAP の版は、ci.yml の baseline と同じ digest", () => {
     const image = (text: string) => text.match(/ZAP_IMAGE: (\S+)/)?.[1];
     expect(image(workflow)).toMatch(/@sha256:[0-9a-f]{64}$/);
