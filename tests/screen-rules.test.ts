@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closureNamesOn } from "@/lib/domain/closures";
+import { closureNamesOn, nearestClosure } from "@/lib/domain/closures";
 import { monthWindow } from "@/lib/domain/import-window";
 import {
   parseSlotNo,
@@ -142,6 +142,72 @@ describe("休み・行事の名前", () => {
     ]);
     expect(closureNamesOn("2026-11-12", closures)).toEqual(["学園祭"]);
     expect(closureNamesOn("2026-11-14", closures)).toEqual([]);
+  });
+});
+
+describe("直近の休み・行事 (S02)", () => {
+  const item = (startDate: string, endDate: string | null, name: string) => ({
+    startDate,
+    endDate,
+    name,
+  });
+
+  it("今日以降で、始まりがいちばん早いもの。予定がなければ null", () => {
+    const closures = [
+      item("2026-12-28", "2027-01-04", "冬休み"),
+      item("2026-11-23", null, "勤労感謝の日"),
+      item("2026-11-12", "2026-11-13", "学園祭"),
+    ];
+    expect(nearestClosure("2026-11-10", closures)?.name).toBe("学園祭");
+    expect(nearestClosure("2026-11-14", closures)?.name).toBe("勤労感謝の日");
+    expect(nearestClosure("2026-11-24", closures)?.name).toBe("冬休み");
+    expect(nearestClosure("2027-01-05", closures)).toBeNull();
+    expect(nearestClosure("2026-11-10", [])).toBeNull();
+  });
+
+  it("今日が期間に入っているものも出す。終わりの日までは出て、翌日から外れる", () => {
+    const closures = [
+      item("2026-12-28", "2027-01-04", "冬休み"),
+      item("2027-01-06", null, "実力テスト"),
+    ];
+    expect(nearestClosure("2026-12-28", closures)?.name).toBe("冬休み");
+    expect(nearestClosure("2027-01-02", closures)?.name).toBe("冬休み");
+    expect(nearestClosure("2027-01-04", closures)?.name).toBe("冬休み");
+    expect(nearestClosure("2027-01-05", closures)?.name).toBe("実力テスト");
+    // 1 日だけ(終わりなし)は、その日まで
+    expect(nearestClosure("2027-01-06", closures)?.name).toBe("実力テスト");
+    expect(nearestClosure("2027-01-07", closures)).toBeNull();
+  });
+
+  it("始まりが同じなら、終わりの早いもの、同じなら名前の順(入力の並びに関わらず)", () => {
+    const a = item("2026-11-12", "2026-11-14", "学園祭");
+    const b = item("2026-11-12", null, "校外学習");
+    const c = item("2026-11-12", null, "避難訓練");
+    expect(nearestClosure("2026-11-01", [a, b, c])?.name).toBe("校外学習");
+    expect(nearestClosure("2026-11-01", [c, b, a])?.name).toBe("校外学習");
+    expect(nearestClosure("2026-11-01", [a, c])?.name).toBe("避難訓練");
+  });
+
+  it("終わりなしと、始まりと同じ日が終わりのものは、同じ 1 日として名前の順", () => {
+    const a = item("2026-11-12", "2026-11-12", "あ");
+    const b = item("2026-11-12", null, "い");
+    expect(nearestClosure("2026-11-01", [b, a])?.name).toBe("あ");
+    expect(nearestClosure("2026-11-01", [a, b])?.name).toBe("あ");
+  });
+
+  it("前から続いている長い休みが、あとから始まる行事より先に出る", () => {
+    const closures = [
+      item("2026-12-20", "2027-01-10", "冬休み"),
+      item("2027-01-03", null, "新年会"),
+    ];
+    expect(nearestClosure("2027-01-03", closures)?.name).toBe("冬休み");
+  });
+
+  it("年をまたぐ", () => {
+    const closures = [item("2026-12-31", "2027-01-02", "年末年始")];
+    expect(nearestClosure("2026-12-30", closures)?.name).toBe("年末年始");
+    expect(nearestClosure("2027-01-02", closures)?.name).toBe("年末年始");
+    expect(nearestClosure("2027-01-03", closures)).toBeNull();
   });
 });
 

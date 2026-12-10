@@ -442,7 +442,15 @@ export function sampleFor(
                     ),
                   }
             }
-            closures={["防災訓練"]}
+            closure={
+              one(params.closure) === "none"
+                ? null
+                : {
+                    startDate: addDays(today, 3),
+                    endDate: addDays(today, 4),
+                    name: "防災訓練",
+                  }
+            }
             minutes={minutes}
             todayTimetable={
               one(params.undecided) === "1"

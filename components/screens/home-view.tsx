@@ -7,6 +7,7 @@ import { LinkButton } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/form";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Badge, Callout, Card } from "@/components/ui/parts";
+import type { ClosureItem } from "@/lib/domain/closures";
 import { PERIODS } from "@/lib/domain/periods";
 import { formatDate, formatLongDate } from "@/lib/domain/school-date";
 import { MESSAGES } from "@/lib/messages";
@@ -210,7 +211,7 @@ export function HomeView({
   todayFiscalYear,
   yearChanged,
   lessons,
-  closures,
+  closure,
   minutes,
   todayTimetable,
 }: {
@@ -220,7 +221,8 @@ export function HomeView({
   todayFiscalYear: number;
   yearChanged: boolean;
   lessons: HomeLessons;
-  closures: string[];
+  /** 直近の休み・行事 1 つ(今日が期間に入っていればそれ)。null: 予定なし。 */
+  closure: ClosureItem | null;
   /** Minutes since midnight, Japan time: which period is running. */
   minutes: number;
   /** Today for the chosen class. null: no class chosen. */
@@ -316,16 +318,18 @@ export function HomeView({
           </div>
         </Card>
         <Card className="p-6 lg:col-start-2 lg:row-start-2">
-          <h2 className="text-[17px] font-bold">今日の休み・行事</h2>
-          {closures.length === 0 ? (
+          <h2 className="text-[17px] font-bold">休み・行事</h2>
+          {closure === null ? (
             <p className="mt-2 text-xs text-muted">ありません</p>
           ) : (
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {closures.map((name) => (
-                <Badge key={name} kind="warning">
-                  {name}
-                </Badge>
-              ))}
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span className="text-sm font-semibold">
+                {formatDate(closure.startDate, today)}
+                {closure.endDate !== null &&
+                  closure.endDate !== closure.startDate &&
+                  `〜${formatDate(closure.endDate, today)}`}
+              </span>
+              <Badge kind="warning">{closure.name}</Badge>
             </div>
           )}
         </Card>

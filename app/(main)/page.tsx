@@ -1,6 +1,7 @@
 import { HomeView } from "@/components/screens/home-view";
-import { closureNamesOn } from "@/lib/domain/closures";
+import { nearestClosure } from "@/lib/domain/closures";
 import {
+  addDays,
   fiscalYearOfDate,
   schoolMinutes,
   schoolToday,
@@ -28,7 +29,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   const requested = one(params.class);
   const selected = classes.find((item) => item.id === requested) ?? null;
   const [closures, lessons, todayDays] = await Promise.all([
-    listClosuresForClass(today, today, selected?.id ?? null),
+    listClosuresForClass(today, addDays(today, 366), selected?.id ?? null),
     selected
       ? loadHomeLessons(selected.id, today, minutes)
       : ({ kind: "undecided" } as const),
@@ -46,7 +47,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       todayFiscalYear={year}
       yearChanged={one(params.notice) === "year-changed"}
       lessons={lessons}
-      closures={closureNamesOn(today, closures)}
+      closure={nearestClosure(today, closures)}
       minutes={minutes}
       todayTimetable={todayDays[0] ?? null}
     />
