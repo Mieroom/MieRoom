@@ -1,18 +1,15 @@
 import { cookies } from "next/headers";
 import {
   TimetableView,
-  type TimetableDisplay,
   type TimetableMode,
 } from "@/components/screens/timetable-view";
 import {
   fiscalYearOfDate,
   isSchoolDate,
   monthOf,
-  monthWeeks,
-  parseWeekStart,
+  monthDates,
   schoolMinutes,
   schoolToday,
-  type WeekStart,
 } from "@/lib/domain/school-date";
 import {
   listActiveTeachers,
@@ -23,15 +20,8 @@ import { loadTimetableDays } from "@/lib/server/queries/lessons";
 import { hasRole, requireUser } from "@/lib/server/session";
 import { one } from "@/lib/url";
 
-function datesOf(
-  mode: TimetableMode,
-  date: string,
-  start: WeekStart,
-): string[] {
-  if (mode === "day") return [date];
-  // The weeks that hold the month: the calendar below xl also draws the days of the
-  // previous and next months in its first and last rows.
-  return monthWeeks(monthOf(date), start).flat();
+function datesOf(mode: TimetableMode, date: string): string[] {
+  return mode === "day" ? [date] : monthDates(monthOf(date));
 }
 
 // S03 時間割
@@ -47,12 +37,6 @@ export default async function TimetablePage({
   // The month opens by default. view=day is one day in detail (a date of the month,
   // or an old link from ホーム). An old view=week link shows the month.
   const mode: TimetableMode = one(params.view) === "day" ? "day" : "month";
-  // 週の始まり。選んだ方はブラウザが覚えて、URL で送ってくる (week-start-memory.tsx)。
-  const weekStart = parseWeekStart(one(params.start));
-  // Below xl the month is the table unless show=calendar is in the URL.
-  const display: TimetableDisplay =
-    one(params.show) === "calendar" ? "calendar" : "table";
-
   const [classes, teachers] = await Promise.all([
     listClassesForYear(fiscalYearOfDate(date)),
     listActiveTeachers(),
@@ -71,7 +55,7 @@ export default async function TimetablePage({
       classes.find((item) => item.id === fromCookie) ??
       classes[0] ??
       null);
-  const days = await loadTimetableDays(datesOf(mode, date, weekStart), {
+  const days = await loadTimetableDays(datesOf(mode, date), {
     classId: selectedClass?.id ?? null,
     teacherId: selectedTeacher?.id ?? null,
   });
@@ -80,8 +64,6 @@ export default async function TimetablePage({
     <TimetableView
       mode={mode}
       date={date}
-      weekStart={weekStart}
-      display={display}
       today={today}
       minutes={schoolMinutes(now)}
       days={days}

@@ -7,17 +7,13 @@ import {
   formatDate,
   formatLongDate,
   isSchoolDate,
-  mondayOf,
   monthOf,
-  monthWeeks,
-  parseWeekStart,
+  monthDates,
   schoolDateTimeText,
   schoolMinutes,
   schoolToday,
-  weekDates,
-  weekdayHeaders,
+  WEEKDAY_NAMES,
   weekdayOf,
-  weekStartOf,
 } from "@/lib/domain/school-date";
 
 // The tests run in UTC (vitest.config.mts), so these also prove the answers do not
@@ -56,51 +52,11 @@ describe("日付の計算", () => {
     expect(addMonths("2027-01", -1)).toBe("2026-12");
   });
 
-  it("曜日と週の月曜", () => {
+  it("曜日(0 = 日曜)と、曜日の名前", () => {
     expect(weekdayOf("2026-11-05")).toBe(4); // 木曜
-    expect(mondayOf("2026-11-05")).toBe("2026-11-02");
-    expect(mondayOf("2026-11-02")).toBe("2026-11-02");
-    expect(mondayOf("2026-11-08")).toBe("2026-11-02"); // 日曜は前の月曜の週
-  });
-
-  it("月の週: 月曜始まりで、月全体を覆う", () => {
-    const weeks = monthWeeks("2026-11");
-    expect(weeks[0][0]).toBe("2026-10-26");
-    expect(weeks[weeks.length - 1][6]).toBe("2026-12-06");
-    expect(weeks.every((week) => week.length === 7)).toBe(true);
-    expect(weeks.flat()).toContain("2026-11-30");
-  });
-});
-
-describe("週の始まり (S03 の月曜始まり/日曜始まり)", () => {
-  it("sun だけが日曜。ほかは月曜", () => {
-    expect(parseWeekStart("sun")).toBe("sun");
-    expect(parseWeekStart("mon")).toBe("mon");
-    expect(parseWeekStart(undefined)).toBe("mon");
-    expect(parseWeekStart("SUN")).toBe("mon");
-    expect(parseWeekStart(["sun"])).toBe("mon");
-  });
-
-  it("週の最初の日: 日曜始まりでは、日曜はその週の最初", () => {
-    expect(weekStartOf("2026-11-05")).toBe("2026-11-02"); // 木曜 → 月曜
-    expect(weekStartOf("2026-11-08", "mon")).toBe("2026-11-02"); // 日曜 → 前の月曜
-    expect(weekStartOf("2026-11-05", "sun")).toBe("2026-11-01"); // 木曜 → 日曜
-    expect(weekStartOf("2026-11-08", "sun")).toBe("2026-11-08"); // 日曜はその日
-    expect(weekStartOf("2026-11-07", "sun")).toBe("2026-11-01"); // 土曜 → 前の日曜
-    expect(weekStartOf("2027-01-02", "sun")).toBe("2026-12-27"); // 年をまたぐ
-  });
-
-  it("曜日の見出し", () => {
-    expect(weekdayHeaders()).toEqual([
-      "月",
-      "火",
-      "水",
-      "木",
-      "金",
-      "土",
-      "日",
-    ]);
-    expect(weekdayHeaders("sun")).toEqual([
+    expect(weekdayOf("2026-11-08")).toBe(0); // 日曜
+    expect(weekdayOf("2026-11-07")).toBe(6); // 土曜
+    expect([...WEEKDAY_NAMES]).toEqual([
       "日",
       "月",
       "火",
@@ -109,37 +65,38 @@ describe("週の始まり (S03 の月曜始まり/日曜始まり)", () => {
       "金",
       "土",
     ]);
+    expect(WEEKDAY_NAMES[weekdayOf("2026-11-05")]).toBe("木");
   });
 
-  it("週の日付: 月曜始まりは月〜土、日曜始まりは日〜土", () => {
-    expect(weekDates("2026-11-05")).toEqual([
-      "2026-11-02",
-      "2026-11-03",
-      "2026-11-04",
-      "2026-11-05",
-      "2026-11-06",
-      "2026-11-07",
-    ]);
-    expect(weekDates("2026-11-08", "sun")).toEqual([
-      "2026-11-08",
-      "2026-11-09",
-      "2026-11-10",
-      "2026-11-11",
-      "2026-11-12",
-      "2026-11-13",
-      "2026-11-14",
-    ]);
+  it("月の日付: 月の 1 日から末日まで、順に。前後の月の日は入れない", () => {
+    const november = monthDates("2026-11");
+    expect(november).toHaveLength(30);
+    expect(november[0]).toBe("2026-11-01");
+    expect(november.at(-1)).toBe("2026-11-30");
+    expect(monthDates("2026-12").at(-1)).toBe("2026-12-31");
+    expect(monthDates("2027-01")[0]).toBe("2027-01-01"); // 年をまたぐ月の始まり
   });
 
-  it("月の週: 日曜始まりでも7日ずつで、月全体を覆う", () => {
-    const weeks = monthWeeks("2026-11", "sun");
-    expect(weeks[0][0]).toBe("2026-11-01"); // 11/1 は日曜
-    expect(weeks[weeks.length - 1][6]).toBe("2026-12-05"); // 土曜で終わる
-    expect(weeks.every((week) => week.length === 7)).toBe(true);
-    expect(weeks.every((week) => weekdayOf(week[0]) === 0)).toBe(true);
-    expect(weeks.flat()).toContain("2026-11-30");
-    // 1日が土曜の月: 前の月の日曜から始まる
-    expect(monthWeeks("2026-08", "sun")[0][0]).toBe("2026-07-26");
+  it("月の日付: 30 日・31 日・うるう年の 2 月・うるう年でない 2 月", () => {
+    expect(monthDates("2026-04")).toHaveLength(30);
+    expect(monthDates("2026-05")).toHaveLength(31);
+    expect(monthDates("2028-02")).toHaveLength(29);
+    expect(monthDates("2027-02")).toHaveLength(28);
+    expect(monthDates("2027-02").at(-1)).toBe("2027-02-28");
+  });
+
+  it("月の日付: 全部がその月で、1 日ずつ増える", () => {
+    for (const month of ["2026-11", "2027-03", "2027-12"]) {
+      const dates = monthDates(month);
+      expect(
+        dates.every((date) => monthOf(date) === month),
+        month,
+      ).toBe(true);
+      expect(
+        dates.every((date, i) => i === 0 || date === addDays(dates[i - 1], 1)),
+        month,
+      ).toBe(true);
+    }
   });
 });
 
@@ -166,11 +123,6 @@ describe("日付の入力の形と、月・日時の表示", () => {
     for (const value of [["2026-11-05"], "x2026-11-05", "2026-11-05x"]) {
       expect(isSchoolDate(value), String(value)).toBe(false);
     }
-  });
-
-  it("月曜始まりの月の表に、翌月だけの週は入れない", () => {
-    // 2026-06-01 は月曜。5月の表は 5/31(日)の週で終わる
-    expect(monthWeeks("2026-05").at(-1)?.[6]).toBe("2026-05-31");
   });
 
   it("月の取り出しと表示、日時の表示は日本時間", () => {

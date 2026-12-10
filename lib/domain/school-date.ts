@@ -5,7 +5,16 @@ import { SCHOOL_TIME_ZONE } from "./fiscal-year";
 // Arithmetic runs in UTC on the calendar date, so the server's time zone can never
 // move a date by one day. Months are "YYYY-MM".
 
-const WEEKDAY_NAMES = ["日", "月", "火", "水", "木", "金", "土"] as const;
+/** 日〜土 (index = weekdayOf). */
+export const WEEKDAY_NAMES = [
+  "日",
+  "月",
+  "火",
+  "水",
+  "木",
+  "金",
+  "土",
+] as const;
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
@@ -65,42 +74,6 @@ export function weekdayOf(date: string): number {
   return toUtc(date).getUTCDay();
 }
 
-export function mondayOf(date: string): string {
-  return addDays(date, -((weekdayOf(date) + 6) % 7));
-}
-
-/**
- * The day a week starts on in S03 (時間割). Monday unless the person chose Sunday;
- * the choice only changes how weeks are shown, never a rule.
- */
-export type WeekStart = "mon" | "sun";
-
-/** "sun" stays Sunday; anything else (missing, unknown) is Monday. */
-export function parseWeekStart(value: unknown): WeekStart {
-  return value === "sun" ? "sun" : "mon";
-}
-
-/** The first day of the week that holds the date. */
-export function weekStartOf(date: string, start: WeekStart = "mon"): string {
-  return start === "sun" ? addDays(date, -weekdayOf(date)) : mondayOf(date);
-}
-
-/** The weekday names in the order of the week: 月〜日, or 日〜土. */
-export function weekdayHeaders(start: WeekStart = "mon"): string[] {
-  const order = start === "sun" ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 0];
-  return order.map((weekday) => WEEKDAY_NAMES[weekday]);
-}
-
-/**
- * The days S03 asks for in the week view: 月〜土 from Monday (Sunday is never part of
- * that week), 日〜土 from Sunday. The page then leaves out a weekend day with no lesson.
- */
-export function weekDates(date: string, start: WeekStart = "mon"): string[] {
-  const first = weekStartOf(date, start);
-  const count = start === "sun" ? 7 : 6;
-  return Array.from({ length: count }, (_, i) => addDays(first, i));
-}
-
 export function monthOf(date: string): string {
   return date.slice(0, 7);
 }
@@ -111,23 +84,14 @@ export function addMonths(month: string, count: number): string {
   return fromUtc(moved).slice(0, 7);
 }
 
-/**
- * The weeks that cover a month, including days of the months beside it. Each week
- * starts on Monday, or on Sunday when asked.
- */
-export function monthWeeks(
-  month: string,
-  start: WeekStart = "mon",
-): string[][] {
-  const next = addMonths(month, 1);
-  const weeks: string[][] = [];
-  let first = weekStartOf(`${month}-01`, start);
-  while (first < `${next}-01`) {
-    const day = first;
-    weeks.push(Array.from({ length: 7 }, (_, i) => addDays(day, i)));
-    first = addDays(first, 7);
+/** Every day of the month, in order (S03 の月の表). */
+export function monthDates(month: string): string[] {
+  const next = `${addMonths(month, 1)}-01`;
+  const dates: string[] = [];
+  for (let date = `${month}-01`; date < next; date = addDays(date, 1)) {
+    dates.push(date);
   }
-  return weeks;
+  return dates;
 }
 
 /** 年度 of a calendar date (R2-2). */

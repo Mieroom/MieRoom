@@ -60,8 +60,7 @@ import {
   fiscalYearOfDate,
   isSchoolDate,
   monthOf,
-  monthWeeks,
-  parseWeekStart,
+  monthDates,
   schoolMinutes,
   schoolToday,
   weekdayOf,
@@ -481,9 +480,7 @@ export function sampleFor(
       const requestedDate = one(params.date);
       const date = isSchoolDate(requestedDate) ? requestedDate : today;
       const mode: TimetableMode = one(params.view) === "day" ? "day" : "month";
-      const weekStart = parseWeekStart(one(params.start));
-      const dates =
-        mode === "day" ? [date] : monthWeeks(monthOf(date), weekStart).flat();
+      const dates = mode === "day" ? [date] : monthDates(monthOf(date));
       const teacher = TEACHERS.find((item) => item.id === one(params.teacher));
       return {
         menuId: "s03",
@@ -491,8 +488,6 @@ export function sampleFor(
           <TimetableView
             mode={mode}
             date={date}
-            weekStart={weekStart}
-            display={one(params.show) === "calendar" ? "calendar" : "table"}
             today={today}
             minutes={minutes}
             days={dates.map((item) => dayOf(item, today))}
