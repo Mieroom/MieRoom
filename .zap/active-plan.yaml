@@ -30,6 +30,13 @@ jobs:
         matchType: req_header
         matchString: "Origin"
         replacementString: "http://localhost:3200"
+  # 画面のリンクをたどるだけでは見つからない、書き込みの入り口 (JSON の POST など) を教える。
+  # 定義は、ワークフローが scripts/zap/openapi.ts で作って、このフォルダに置く。
+  - type: openapi
+    parameters:
+      apiFile: /zap/wrk/openapi.json
+      targetUrl: "http://localhost:3200"
+      context: ci
   - type: spider
     parameters:
       context: ci

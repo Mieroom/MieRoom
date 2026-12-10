@@ -69,6 +69,8 @@ jobs:
           for mode in anonymous admin; do
             mkdir -p "$RUNNER_TEMP/zap/$mode"
             cp .zap/active-plan.yaml "$RUNNER_TEMP/zap/$mode/plan.yaml"
+            # 書き込みの入り口の定義 (scripts/zap/openapi.ts)。ZAP に、画面から見えない入り口を教える
+            npx tsx scripts/zap/openapi.ts "$RUNNER_TEMP/zap/$mode/openapi.json"
             # コンテナの中の利用者が、記録を書けるようにする (このフォルダだけを渡す)
             chmod 777 "$RUNNER_TEMP/zap/$mode"
           done
