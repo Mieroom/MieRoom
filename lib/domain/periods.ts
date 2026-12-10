@@ -66,10 +66,26 @@ export function periodAt(minutes: number): Period | null {
   );
 }
 
-/** S06: ?slot=1..8 (the slot the 空き button was pressed on); anything else is no slot. */
+/** S06: ?slot=1..8 (one slot); anything else is no slot. */
 export function parseSlotNo(value: unknown): SlotNo | null {
   const number = Number(value);
   return Number.isInteger(number) && number >= 1 && number <= 8
     ? (number as SlotNo)
     : null;
+}
+
+/**
+ * S06・S12: ?slot=1,2,3 (the slots checked on S04). A list "1,2,3" or the parameter given more than
+ * once. Anything that is not 1..8 is left out; each slot once, in order (最大 8).
+ */
+export function parseSlotNos(value: unknown): SlotNo[] {
+  const parts = (Array.isArray(value) ? value : [value]).flatMap((item) =>
+    typeof item === "string" ? item.split(",") : [],
+  );
+  const found = new Set<SlotNo>();
+  for (const part of parts) {
+    const slot = parseSlotNo(part.trim() === "" ? null : part.trim());
+    if (slot !== null) found.add(slot);
+  }
+  return [...found].sort((a, b) => a - b);
 }

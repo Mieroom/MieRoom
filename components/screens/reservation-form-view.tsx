@@ -35,7 +35,7 @@ export function ReservationFormView({
   roomId,
   date,
   today,
-  slotNo,
+  slotNos,
   check,
   basePath,
   homeroomNotes,
@@ -46,7 +46,7 @@ export function ReservationFormView({
   roomId: string | null;
   date: string;
   today: string;
-  slotNo: SlotNo | null;
+  slotNos: SlotNo[];
   check: ApplicationCheck;
   basePath: string;
   /** S12 only: for each slot, the classes behind MW203 */
@@ -64,7 +64,9 @@ export function ReservationFormView({
 
       <Card className="mb-4 p-5 sm:p-6">
         <Form action={basePath} className="grid gap-4 sm:grid-cols-2">
-          {slotNo && <input type="hidden" name="slot" value={slotNo} />}
+          {slotNos.length > 0 && (
+            <input type="hidden" name="slot" value={slotNos.join(",")} />
+          )}
           <Field label="教室" required>
             <AutoSubmitSelect
               key={roomId ?? "none"}
@@ -115,7 +117,7 @@ export function ReservationFormView({
         }
         roomId={room?.id ?? null}
         date={date}
-        slotNo={slotNo}
+        slotNos={slotNos}
         statuses={room?.slots ?? null}
         submitLabel={mode === "apply" ? "申請する" : "保存する"}
         applicantLabel={applicantName ?? "ログイン中の人"}

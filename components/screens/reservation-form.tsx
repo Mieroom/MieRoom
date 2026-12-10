@@ -88,7 +88,7 @@ export function ReservationForm({
   successPath,
   roomId,
   date,
-  slotNo,
+  slotNos,
   statuses,
   submitLabel,
   applicantLabel,
@@ -99,7 +99,7 @@ export function ReservationForm({
   successPath: string;
   roomId: string | null;
   date: string;
-  slotNo: SlotNo | null;
+  slotNos: SlotNo[];
   statuses: Record<SlotNo, SlotStatus> | null;
   submitLabel: string;
   applicantLabel: string;
@@ -109,7 +109,7 @@ export function ReservationForm({
 }) {
   const router = useRouter();
   const [chosen, setChosen] = useState<Set<number>>(
-    () => new Set(initialSlots(statuses, slotNo)),
+    () => new Set(initialSlots(statuses, slotNos)),
   );
   const [purpose, setPurpose] = useState("");
   const [note, setNote] = useState("");

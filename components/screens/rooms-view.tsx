@@ -1,103 +1,24 @@
 import Form from "next/form";
-import Link from "next/link";
 import { Fragment } from "react";
 import { AutoSubmitInput } from "@/components/ui/auto-submit";
 import { Button, LinkButton } from "@/components/ui/button";
 import { filterFieldClass } from "@/components/ui/form";
 import {
-  Badge,
   Callout,
   EmptyState,
   FilterBar,
   Footnote,
   PageHeading,
-  SubText,
-  TableWrap,
-  Td,
-  Th,
-  type BadgeKind,
 } from "@/components/ui/parts";
-import { SLOTS, type SlotNo } from "@/lib/domain/periods";
 import { neighborDates } from "@/lib/domain/reservation-rules";
-import {
-  isButtonSlot,
-  slotStatusLabel,
-  type RoomRow,
-  type SlotStatus,
-} from "@/lib/domain/room-status";
+import type { RoomRow } from "@/lib/domain/room-status";
 import { addDays, formatDate } from "@/lib/domain/school-date";
 import { MESSAGES } from "@/lib/messages";
+import { RoomsTable } from "./rooms-table";
 import { withQuery } from "@/lib/url";
 
-const STATUS_KIND: Record<SlotStatus["kind"], BadgeKind> = {
-  free: "available",
-  pending: "warning",
-  reserved: "busy",
-  lesson: "neutral",
-  blocked: "error",
-};
-
-export function SlotBadge({ status }: { status: SlotStatus }) {
-  return (
-    <Badge kind={STATUS_KIND[status.kind]}>{slotStatusLabel(status)}</Badge>
-  );
-}
-
-/**
- * A slot's status in a narrow cell or card: a lesson shows a short 授業 badge with the
- * class name on its own line below, so a long class name wraps instead of widening the
- * column (S04 時限表) or overflowing the card. Other statuses are the plain badge.
- */
-function SlotStatusDetail({
-  status,
-  align = "start",
-}: {
-  status: SlotStatus;
-  align?: "start" | "end";
-}) {
-  if (status.kind !== "lesson") return <SlotBadge status={status} />;
-  return (
-    <span
-      className={`flex min-w-0 flex-col gap-0.5 ${align === "end" ? "items-end text-right" : "items-start"}`}
-    >
-      <Badge kind={STATUS_KIND.lesson}>授業</Badge>
-      <span className="whitespace-normal text-[11px] leading-snug text-muted">
-        {status.className}
-      </span>
-    </span>
-  );
-}
-
-const roomLinkClass =
-  "inline-block py-1 text-xs font-semibold text-brand-dark underline";
-
-/**
- * One cell of the table. 空き is a button to S06 on the days an application can be made
- * (it opens S06 with this slot checked); the other statuses, 仮予約あり too, are plain.
- */
-function SlotCell({
-  status,
-  href,
-  label,
-}: {
-  status: SlotStatus;
-  href: string | null;
-  label: string;
-}) {
-  if (href === null || !isButtonSlot(status)) {
-    return <SlotStatusDetail status={status} />;
-  }
-  return (
-    <Link
-      href={href}
-      aria-label={label}
-      title={label}
-      className="-m-2 inline-flex rounded-lg p-2 hover:bg-white/80 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand"
-    >
-      <SlotBadge status={status} />
-    </Link>
-  );
-}
+// 枠の状態の表示は slot-parts.tsx。S06 が、ここから SlotBadge を読んでいるので、そのまま渡す。
+export { SlotBadge } from "./slot-parts";
 
 // S04 空き教室
 export function RoomsView({
@@ -120,16 +41,6 @@ export function RoomsView({
   basePath?: string;
 }) {
   const neighbors = neighborDates(date, today);
-  // 申請できる日だけ。slot を付けると、その枠にチェックが入った状態で開く。
-  // 先生・管理者 (canProxy): the same buttons open 代理入力 (S12), shown as 「予約」.
-  const reserveHref = (roomId: string, slotNo?: SlotNo) =>
-    canApply
-      ? withQuery(
-          canProxy ? "/teacher/reservations/new" : "/reservations/new",
-          { room: roomId, date, slot: slotNo },
-        )
-      : null;
-
   return (
     <>
       <PageHeading title="教室を予約" />
@@ -192,8 +103,8 @@ export function RoomsView({
         {canApply && (
           <p className="mt-1">
             {canProxy
-              ? "「空き」を押すと、その枠で予約を入力できます(代理入力)。"
-              : "「空き」を押すと、その枠で予約を申請できます。"}
+              ? "予約したい「空き」の枠にチェックを入れて、教室名の下の「予約」を押すと、その枠で予約を入力できます(代理入力)。"
+              : "予約したい「空き」の枠にチェックを入れて、教室名の下の「予約」を押すと、その枠で予約を申請できます。"}
           </p>
         )}
       </div>
@@ -201,70 +112,14 @@ export function RoomsView({
       {rooms.length === 0 ? (
         <EmptyState title="表示できる教室がありません" />
       ) : (
-        // Fixed, even columns: 教室 + 8 slots of 104px (982px from sm) fit the
-        // 1072px content box at 1366. Narrower screens scroll sideways.
-        <>
-          <TableWrap tableClassName="table-fixed">
-            <colgroup>
-              <col className="w-[112px] sm:w-[150px]" />
-              {SLOTS.map((slot) => (
-                <col key={slot.no} className="w-[104px]" />
-              ))}
-            </colgroup>
-            <thead>
-              <tr>
-                <Th stickyLeft>教室</Th>
-                {SLOTS.map((slot) => (
-                  <Th key={slot.no}>
-                    {slot.label}
-                    <span className="mt-0.5 block font-normal">
-                      {slot.start}-{slot.end}
-                    </span>
-                  </Th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rooms.map((room) => (
-                <tr key={room.id}>
-                  <Td stickyLeft className="whitespace-normal">
-                    <strong>{room.name}</strong>
-                    {room.building && <SubText>{room.building}</SubText>}
-                    {reserveHref(room.id) && (
-                      <div className="mt-0.5 flex flex-wrap gap-x-3">
-                        <Link
-                          href={reserveHref(room.id) as string}
-                          aria-label={`${room.name}を予約`}
-                          className={roomLinkClass}
-                        >
-                          予約
-                        </Link>
-                      </div>
-                    )}
-                  </Td>
-                  {SLOTS.map((slot) => {
-                    const status = room.slots[slot.no];
-                    const href = reserveHref(room.id, slot.no);
-                    const bookable = href !== null && isButtonSlot(status);
-                    return (
-                      <Td
-                        key={slot.no}
-                        // Grey: cannot be reserved from here. The badge keeps its colour.
-                        className={!bookable ? "bg-[#e6e9f0]" : ""}
-                      >
-                        <SlotCell
-                          status={status}
-                          href={href}
-                          label={`${room.name} ${slot.label}を予約`}
-                        />
-                      </Td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </TableWrap>
-        </>
+        // 日付ごとに、チェックをやり直す (key)。
+        <RoomsTable
+          key={date}
+          rooms={rooms}
+          date={date}
+          canApply={canApply}
+          canProxy={canProxy}
+        />
       )}
       <Footnote>
         授業・予約に基づく表示です。実際の在室は検知していません。

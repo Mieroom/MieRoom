@@ -47,7 +47,7 @@ import type { Role } from "@/lib/auth/policy";
 import { monthWindow } from "@/lib/domain/import-window";
 import { MASTER_FILES } from "@/lib/domain/master-csv";
 import type { ExportIssue } from "@/lib/domain/master-export";
-import { parseSlotNo, type PeriodNo } from "@/lib/domain/periods";
+import { parseSlotNos, type PeriodNo } from "@/lib/domain/periods";
 import { checkApplicationDate } from "@/lib/domain/reservation-rules";
 import {
   ALL_FREE,
@@ -615,7 +615,11 @@ export function sampleFor(
             }
             date={date}
             today={today}
-            slotNo={parseSlotNo(one(params.slot)) ?? 3}
+            slotNos={
+              parseSlotNos(params.slot).length > 0
+                ? parseSlotNos(params.slot)
+                : [3]
+            }
             check={checkApplicationDate(date, now, [])}
             basePath={base}
             applicantName="山田 太郎"

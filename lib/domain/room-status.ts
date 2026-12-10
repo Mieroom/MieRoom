@@ -17,14 +17,18 @@ export const isSelectable = (status: SlotStatus): boolean =>
 export const isButtonSlot = (status: SlotStatus): boolean =>
   status.kind === "free";
 
-/** 「空き」を押して来たとき (S06): the pressed slot is checked, if it can be reserved. Otherwise nothing is checked. */
+/**
+ * S04 でチェックして来たとき (S06・S12): the checked slots stay checked, those that can be reserved only
+ * (授業・使用止めの枠は、URL で指定されても選ばない). Each slot once, in order. Otherwise nothing is checked.
+ */
 export function initialSlots(
   statuses: Record<SlotNo, SlotStatus> | null,
-  slotNo: SlotNo | null,
+  slotNos: readonly SlotNo[],
 ): SlotNo[] {
-  return statuses && slotNo !== null && isSelectable(statuses[slotNo])
-    ? [slotNo]
-    : [];
+  if (statuses === null) return [];
+  return [...new Set(slotNos)]
+    .filter((slotNo) => isSelectable(statuses[slotNo]))
+    .sort((a, b) => a - b);
 }
 
 export type RoomKind = "HOMEROOM" | "FREE";

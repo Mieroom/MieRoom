@@ -3,10 +3,12 @@ import { closureNamesOn, nearestClosure } from "@/lib/domain/closures";
 import { monthWindow } from "@/lib/domain/import-window";
 import {
   parseSlotNo,
+  parseSlotNos,
   periodAt,
   SLOTS,
   slotsOfPeriod,
   toMinutes,
+  type SlotNo,
 } from "@/lib/domain/periods";
 import {
   checkApplicationDate,
@@ -15,6 +17,7 @@ import {
   neighborDates,
   previousBusinessDay,
 } from "@/lib/domain/reservation-rules";
+import { reserveHref, toggleSlot } from "@/lib/domain/room-select";
 import {
   ALL_FREE,
   initialSlots,
@@ -314,21 +317,53 @@ describe("予約画面の初期の枠 (S06。S04 の「空き」から来たと�
     }
   });
 
-  it("押した枠だけにチェックが入る(空き・仮予約あり・予約済みは申請できる)", () => {
-    expect(initialSlots(statuses, 1)).toEqual([1]);
-    expect(initialSlots(statuses, 2)).toEqual([2]);
-    expect(initialSlots(statuses, 5)).toEqual([5]);
-    expect(initialSlots({ ...ALL_FREE, 6: free }, 6)).toEqual([6]);
+  it("S04 でチェックした枠だけにチェックが入る(空き・仮予約あり・予約済みは申請できる)", () => {
+    expect(initialSlots(statuses, [1])).toEqual([1]);
+    expect(initialSlots(statuses, [2])).toEqual([2]);
+    expect(initialSlots(statuses, [5])).toEqual([5]);
+    expect(initialSlots({ ...ALL_FREE, 6: free }, [6])).toEqual([6]);
   });
 
-  it("授業・使用止めの枠は、チェックしない(URL を書き換えられても)", () => {
-    expect(initialSlots(statuses, 3)).toEqual([]);
-    expect(initialSlots(statuses, 4)).toEqual([]);
+  it("複数の枠: 全部にチェックが入る。順は小さい順、同じ枠は 1 回(続いていなくても、ここでは止めない)", () => {
+    expect(initialSlots(statuses, [1, 2])).toEqual([1, 2]);
+    expect(initialSlots(statuses, [6, 1, 6, 2])).toEqual([1, 2, 6]);
+    expect(initialSlots(statuses, [1, 7])).toEqual([1, 7]);
+  });
+
+  it("授業・使用止めの枠は、チェックしない(URL を書き換えられても)。残りは入る", () => {
+    expect(initialSlots(statuses, [3])).toEqual([]);
+    expect(initialSlots(statuses, [4])).toEqual([]);
+    expect(initialSlots(statuses, [1, 3, 4, 5])).toEqual([1, 5]);
   });
 
   it("枠の指定がない(教室名の下の「予約」から来た)・教室が未選択のときは、何もチェックしない", () => {
-    expect(initialSlots(statuses, null)).toEqual([]);
-    expect(initialSlots(null, 1)).toEqual([]);
+    expect(initialSlots(statuses, [])).toEqual([]);
+    expect(initialSlots(null, [1])).toEqual([]);
+    expect(initialSlots(null, [])).toEqual([]);
+  });
+});
+
+describe("parseSlotNos (S06・S12 の ?slot=)", () => {
+  it("「1,2,3」の形と、同じ名前を何回か付けた形の、どちらも読める", () => {
+    expect(parseSlotNos("1,2,3")).toEqual([1, 2, 3]);
+    expect(parseSlotNos(["1", "2"])).toEqual([1, 2]);
+    expect(parseSlotNos(["1,2", "3"])).toEqual([1, 2, 3]);
+    expect(parseSlotNos("5")).toEqual([5]);
+  });
+
+  it("小さい順で、同じ枠は 1 回。1〜8 以外・数でないものは、除く", () => {
+    expect(parseSlotNos("8,1,1,3")).toEqual([1, 3, 8]);
+    expect(parseSlotNos("0,9,-1,1.5,abc,,2")).toEqual([2]);
+    expect(parseSlotNos(" 1 , 2 ")).toEqual([1, 2]);
+    expect(parseSlotNos("1,2,3,4,5,6,7,8,9,10")).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8,
+    ]);
+  });
+
+  it("指定がない・形が違うときは、空(何もチェックしない)", () => {
+    for (const bad of [undefined, null, "", ",", 3, {}, [], [undefined]]) {
+      expect(parseSlotNos(bad), String(bad)).toEqual([]);
+    }
   });
 });
 
@@ -431,5 +466,56 @@ describe("空き教室の「前の日」「次の日」 (S04)", () => {
   it("月・年をまたいでも 1 日ずつ", () => {
     expect(neighborDates("2026-12-31", today).next).toBe("2027-01-01");
     expect(neighborDates("2027-01-01", today).prev).toBe("2026-12-31");
+  });
+});
+
+describe("S04 のチェックと「予約」の行き先 (room-select)", () => {
+  it("チェックを入れる・外す。小さい順、同じ枠は重ならない", () => {
+    expect(toggleSlot([], 3)).toEqual([3]);
+    expect(toggleSlot([3], 1)).toEqual([1, 3]);
+    expect(toggleSlot([1, 3], 3)).toEqual([1]);
+    expect(toggleSlot([1], 1)).toEqual([]);
+    expect(toggleSlot([2, 5], 4)).toEqual([2, 4, 5]);
+  });
+
+  it("元の配列は変えない", () => {
+    const now: SlotNo[] = [1, 3];
+    toggleSlot(now, 2);
+    expect(now).toEqual([1, 3]);
+  });
+
+  it("「予約」の行き先: チェックがなければ教室と日付だけ。あれば ?slot=1,2", () => {
+    const base = { roomId: "r1", date: "2026-12-14", proxy: false };
+    expect(reserveHref({ ...base, slots: [] })).toBe(
+      "/reservations/new?room=r1&date=2026-12-14",
+    );
+    expect(reserveHref({ ...base, slots: [1] })).toBe(
+      "/reservations/new?room=r1&date=2026-12-14&slot=1",
+    );
+    expect(reserveHref({ ...base, slots: [1, 2, 7] })).toBe(
+      "/reservations/new?room=r1&date=2026-12-14&slot=1%2C2%2C7",
+    );
+  });
+
+  it("先生・時間割管理者は、代理入力へ。教室の ID の特別な文字は、URL で無害にする", () => {
+    expect(
+      reserveHref({
+        roomId: "a b&c",
+        date: "2026-12-14",
+        slots: [2],
+        proxy: true,
+      }),
+    ).toBe("/teacher/reservations/new?room=a+b%26c&date=2026-12-14&slot=2");
+  });
+
+  it("送ったものを、S06 の読み取りで戻すと、同じ枠になる(往復)", () => {
+    const href = reserveHref({
+      roomId: "r1",
+      date: "2026-12-14",
+      slots: [8, 1, 4],
+      proxy: false,
+    });
+    const slot = new URL(href, "http://x").searchParams.get("slot");
+    expect(parseSlotNos(slot)).toEqual([8, 1, 4].sort((a, b) => a - b));
   });
 });
