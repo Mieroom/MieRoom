@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { E2E_GATEWAY_KEY } from "@/e2e/support/env";
+import { adminPagesServed } from "@/scripts/zap/recorder";
 import {
   loginProblem,
   messageStats,
@@ -130,14 +131,25 @@ describe("通信の記録の件数", () => {
     ).toThrow();
   });
 
-  it("管理者の検査は画面が開けていること、ログインなしは開けないことを確かめる", () => {
+  it("管理者の検査は、画面が開けていること(ZAP の記録)を確かめる", () => {
     const stats = { total: 1, attacks: 0, paths: 1, adminOk: 0 };
     expect(loginProblem("admin", stats)).toContain("ログインできていない");
-    expect(loginProblem("anonymous", stats)).toBeNull();
     expect(loginProblem("admin", { ...stats, adminOk: 1 })).toBeNull();
-    expect(loginProblem("anonymous", { ...stats, adminOk: 1 })).toContain(
-      "重大",
-    );
+  });
+
+  it("ログインなしは、アプリ自身の返答に管理者の画面の 200 があるときだけ重大(ZAP の記録の 200 は見ない)", () => {
+    const stats = { total: 1, attacks: 0, paths: 1, adminOk: 0 };
+    expect(loginProblem("anonymous", stats)).toBeNull();
+    expect(loginProblem("anonymous", stats, [])).toBeNull();
+    expect(
+      loginProblem("anonymous", stats, ["GET /admin/masters/rooms"]),
+    ).toContain("重大");
+    // ZAP の記録 (HAR) の 200 は、転送先のログイン画面のことがある (2026-12-10 の 335 件の誤報)。見ない
+    expect(loginProblem("anonymous", { ...stats, adminOk: 335 })).toBeNull();
+    // ほかの立場は、この確認の対象ではない
+    expect(
+      loginProblem("student", stats, ["GET /admin/masters/rooms"]),
+    ).toBeNull();
   });
 
   it("学生・先生は、記録の状態では分けられないので、ここでは問題にしない(ワークフローが別に確かめる)", () => {
@@ -147,6 +159,72 @@ describe("通信の記録の件数", () => {
       // 権限のない画面も 200 で「権限がありません」を返すので、adminOk があっても問題にしない
       expect(loginProblem(mode, { ...stats, adminOk: 5 }), mode).toBeNull();
     }
+  });
+});
+
+describe("ログインなしで、アプリが管理者の画面に 200 を返したか(中継の記録)", () => {
+  const record = (method: string, url: string, status: number) => ({
+    rule: "40012",
+    method,
+    url,
+    body: "",
+    bodyBytes: 0,
+    status,
+    ms: 1,
+  });
+
+  it("ログインへの転送(307)・拒否(401)・スラッシュの整理(308)・ログイン画面(200)は、数えない", () => {
+    const records = [
+      record("GET", "/admin/access", 307),
+      record("POST", "/admin/masters/save", 401),
+      record("GET", "/admin/access/", 308),
+      record("GET", "/login?next=%2Fadmin%2Faccess", 200),
+      record("GET", "/", 307),
+    ];
+    expect(adminPagesServed(records)).toEqual([]);
+  });
+
+  it("管理者の画面の 200 は、方式に関わらず数える", () => {
+    expect(
+      adminPagesServed([
+        record("GET", "/admin/masters/rooms", 200),
+        record("POST", "/admin/delete/run", 200),
+        record("GET", "/admin", 200),
+        record("GET", "/admin?x=1", 200),
+      ]),
+    ).toEqual([
+      "GET /admin/masters/rooms",
+      "POST /admin/delete/run",
+      "GET /admin",
+      "GET /admin?x=1",
+    ]);
+  });
+
+  it("大文字・小文字、前に付いた /、パーセントで書いた文字でも、同じ管理者の画面として数える", () => {
+    const urls = [
+      "/ADMIN/masters/rooms",
+      "//admin/masters/rooms",
+      "/%61dmin/masters/rooms",
+      "/admin%2Fmasters%2Frooms",
+      "/Admin",
+    ];
+    expect(
+      adminPagesServed(urls.map((u) => record("GET", u, 200))),
+    ).toHaveLength(urls.length);
+  });
+
+  it("管理者の画面ではないものは、数えない(名前が似ているもの)", () => {
+    const urls = ["/administrator", "/api/admin", "/x/admin/y", "/adminx", "/"];
+    expect(adminPagesServed(urls.map((u) => record("GET", u, 200)))).toEqual(
+      [],
+    );
+  });
+
+  it("壊れたパーセントの書き方でも、落ちずに見る", () => {
+    expect(adminPagesServed([record("GET", "/admin/%E0%A4%A", 200)])).toEqual([
+      "GET /admin/%E0%A4%A",
+    ]);
+    expect(adminPagesServed([record("GET", "/%zz", 200)])).toEqual([]);
   });
 });
 

@@ -136,19 +136,25 @@ export type ScanMode = "anonymous" | "student" | "teacher" | "admin";
 
 /**
  * ログインの状態が、意図どおりだったか。違えば、理由を返す。
- * 管理者は画面が開けていること、ログインなしは管理者の画面が 200 にならないことを、記録で確かめる。
+ * 管理者は、ZAP の記録 (HAR) で、画面が開けていること。ログインなしは、アプリ自身の返答 (中継の記録) に、
+ * 管理者の画面の 200 が 1 件もないこと (adminPagesServed)。
+ *
+ * ログインなしの確認に、ZAP の記録 (HAR) は使わない。ZAP は、攻撃の要求で転送先を辿り、「転送された先の
+ * ログイン画面 (200)」を、元の URL の返答として残す。2026-12-10 の実行で、これを管理者の画面の 200 と
+ * 取り違えて、335 件の誤報になった (中身は全部ログイン画面。アプリの返答は 307 か 401 だった)。
  * 学生・先生は、権限のない管理者の画面でも「権限がありません」の画面を 200 で返す作りなので、記録の
  * 状態では分けられない。ワークフローが、検査の前後に、役割ごとに別の方法で確かめる (zap-active.yml)。
  */
 export function loginProblem(
   mode: ScanMode,
   stats: MessageStats,
+  adminServedByApp: readonly string[] = [],
 ): string | null {
   if (mode === "admin" && stats.adminOk === 0) {
     return "管理者の画面が 1 回も開けていません。ログインできていない検査です";
   }
-  if (mode === "anonymous" && stats.adminOk > 0) {
-    return `ログインなしで、管理者の画面が 200 を返しました (${stats.adminOk} 件)。重大な指摘の可能性があります`;
+  if (mode === "anonymous" && adminServedByApp.length > 0) {
+    return `ログインなしで、アプリが管理者の画面に 200 を返しました (${adminServedByApp.length} 件。例: ${adminServedByApp[0]})。重大な指摘の可能性があります`;
   }
   return null;
 }

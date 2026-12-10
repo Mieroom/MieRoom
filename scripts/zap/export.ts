@@ -9,7 +9,12 @@ import { join } from "node:path";
 import { E2E_BASE_URL } from "../../e2e/support/env";
 import { entryCoverage } from "./coverage";
 import { ENTRIES } from "./openapi";
-import { requestStats, scanStats, type RequestRecord } from "./recorder";
+import {
+  adminPagesServed,
+  requestStats,
+  scanStats,
+  type RequestRecord,
+} from "./recorder";
 import {
   loginProblem,
   messageStats,
@@ -100,7 +105,11 @@ if (requests.serverErrors > 0) {
     `::warning::攻撃の中で、500 台の返答が ${requests.serverErrors} 件ありました`,
   );
 }
-const problem = loginProblem(mode as ScanMode, messages);
+const problem = loginProblem(
+  mode as ScanMode,
+  messages,
+  adminPagesServed(records),
+);
 if (problem) {
   console.log(`::error::${problem}`);
   process.exit(1);
