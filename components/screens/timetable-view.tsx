@@ -35,6 +35,7 @@ import {
   type LessonView,
   type TimetableDay,
 } from "./lesson-parts";
+import { ScrollToToday } from "./scroll-to-today";
 
 /** month: what 時間割 opens with. day: one day in detail, opened from a date of the month. */
 export type TimetableMode = "day" | "month";
@@ -254,115 +255,122 @@ function MonthBand({
 }) {
   const monthNo = Number(month.slice(5, 7));
   return (
-    <TableWrap
-      className="print:overflow-visible"
-      tableClassName="table-fixed min-w-[900px] print:min-w-0"
-    >
-      <colgroup>
-        <col className="w-[84px]" />
-        {days.map((day) => (
-          <col
-            key={day.date}
-            className={isQuietWeekend(day) ? "w-7" : "max-xl:w-24 print:w-auto"}
-          />
-        ))}
-      </colgroup>
-      <thead>
-        <tr>
-          <th scope="row" className={MONTH_SIDE_HEAD}>
-            日付({monthNo}月)
-          </th>
+    <ScrollToToday>
+      <TableWrap
+        className="print:overflow-visible"
+        tableClassName="table-fixed min-w-[900px] print:min-w-0"
+      >
+        <colgroup>
+          <col className="w-[84px]" />
           {days.map((day) => (
-            <th
+            <col
               key={day.date}
-              scope="col"
-              className={`${MONTH_HEAD_CELL} ${dateHeadTone(day, today)}`}
-            >
-              {/* The date opens the day view. */}
-              <Link
-                href={dayHref(day.date)}
-                className="inline-flex min-h-6 min-w-6 items-center justify-center hover:underline"
-              >
-                <span className="sr-only">
-                  {formatLongDate(day.date)}
-                  {day.date === today && " 今日"}
-                </span>
-                <span aria-hidden="true">{Number(day.date.slice(8, 10))}</span>
-              </Link>
-            </th>
-          ))}
-        </tr>
-        <tr>
-          <th scope="row" className={MONTH_SIDE_HEAD}>
-            曜日
-          </th>
-          {days.map((day) => (
-            <th
-              key={day.date}
-              scope="col"
-              className={`${MONTH_HEAD_CELL} ${dateHeadTone(day, today)}`}
-            >
-              {WEEKDAY_NAMES[weekdayOf(day.date)]}
-              {/* 休み・行事 on a day that still has lessons: named here, since the
-                  column is not one merged cell. */}
-              {day.lessons.length > 0 &&
-                day.closures.map((name) => (
-                  <span
-                    key={name}
-                    className="mt-0.5 block font-normal [overflow-wrap:anywhere]"
-                  >
-                    {name}
-                  </span>
-                ))}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {PERIODS.map((period, index) => (
-          <tr key={period.no}>
-            {/* The last row has no bottom line: the box draws that edge. */}
-            <th
-              scope="row"
-              className={`bg-white px-2.5 py-1 text-left align-middle font-bold text-[#4a576c] max-xl:sticky max-xl:left-0 max-xl:z-10 ${
-                index < PERIODS.length - 1 ? "border-b border-line" : ""
-              }`}
-            >
-              {period.label}
-              <span className="block text-[11px] font-normal text-muted">
-                {period.start}-{period.end}
-              </span>
-            </th>
-            {days.map((day) => {
-              const kind = wholeDayKind(day);
-              if (kind !== null) {
-                // One cell down all four periods, drawn in the first row only.
-                return index === 0 ? (
-                  <WholeDayCell key={day.date} day={day} kind={kind} />
-                ) : null;
+              className={
+                isQuietWeekend(day) ? "w-7" : "max-xl:w-24 print:w-auto"
               }
-              const lessons = day.lessons.filter(
-                (lesson) => lesson.periodNo === period.no,
-              );
-              return (
-                <td
-                  key={day.date}
-                  className={`whitespace-normal border-b border-l border-line px-0.5 py-1 text-center align-middle text-[11px] leading-tight ${
-                    day.date === today ? "bg-[#f2f5ff]" : ""
-                  }`}
+            />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="row" className={MONTH_SIDE_HEAD}>
+              日付({monthNo}月)
+            </th>
+            {days.map((day) => (
+              <th
+                key={day.date}
+                scope="col"
+                data-today={day.date === today ? "true" : undefined}
+                className={`${MONTH_HEAD_CELL} ${dateHeadTone(day, today)}`}
+              >
+                {/* The date opens the day view. */}
+                <Link
+                  href={dayHref(day.date)}
+                  className="inline-flex min-h-6 min-w-6 items-center justify-center hover:underline"
                 >
-                  <div className="flex flex-col gap-1.5">
-                    {lessons.map((lesson) => (
-                      <MonthLesson key={lesson.id} lesson={lesson} />
-                    ))}
-                  </div>
-                </td>
-              );
-            })}
+                  <span className="sr-only">
+                    {formatLongDate(day.date)}
+                    {day.date === today && " 今日"}
+                  </span>
+                  <span aria-hidden="true">
+                    {Number(day.date.slice(8, 10))}
+                  </span>
+                </Link>
+              </th>
+            ))}
           </tr>
-        ))}
-      </tbody>
-    </TableWrap>
+          <tr>
+            <th scope="row" className={MONTH_SIDE_HEAD}>
+              曜日
+            </th>
+            {days.map((day) => (
+              <th
+                key={day.date}
+                scope="col"
+                className={`${MONTH_HEAD_CELL} ${dateHeadTone(day, today)}`}
+              >
+                {WEEKDAY_NAMES[weekdayOf(day.date)]}
+                {/* 休み・行事 on a day that still has lessons: named here, since the
+                  column is not one merged cell. */}
+                {day.lessons.length > 0 &&
+                  day.closures.map((name) => (
+                    <span
+                      key={name}
+                      className="mt-0.5 block font-normal [overflow-wrap:anywhere]"
+                    >
+                      {name}
+                    </span>
+                  ))}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {PERIODS.map((period, index) => (
+            <tr key={period.no}>
+              {/* The last row has no bottom line: the box draws that edge. */}
+              <th
+                scope="row"
+                className={`bg-white px-2.5 py-1 text-left align-middle font-bold text-[#4a576c] max-xl:sticky max-xl:left-0 max-xl:z-10 ${
+                  index < PERIODS.length - 1 ? "border-b border-line" : ""
+                }`}
+              >
+                {period.label}
+                <span className="block text-[11px] font-normal text-muted">
+                  {period.start}-{period.end}
+                </span>
+              </th>
+              {days.map((day) => {
+                const kind = wholeDayKind(day);
+                if (kind !== null) {
+                  // One cell down all four periods, drawn in the first row only.
+                  return index === 0 ? (
+                    <WholeDayCell key={day.date} day={day} kind={kind} />
+                  ) : null;
+                }
+                const lessons = day.lessons.filter(
+                  (lesson) => lesson.periodNo === period.no,
+                );
+                return (
+                  <td
+                    key={day.date}
+                    className={`whitespace-normal border-b border-l border-line px-0.5 py-1 text-center align-middle text-[11px] leading-tight ${
+                      day.date === today ? "bg-[#f2f5ff]" : ""
+                    }`}
+                  >
+                    <div className="flex flex-col gap-1.5">
+                      {lessons.map((lesson) => (
+                        <MonthLesson key={lesson.id} lesson={lesson} />
+                      ))}
+                    </div>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </TableWrap>
+    </ScrollToToday>
   );
 }
 
