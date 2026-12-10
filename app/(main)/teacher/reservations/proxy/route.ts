@@ -16,7 +16,10 @@ export function POST(request: NextRequest): Promise<Response> {
     );
     switch (result.kind) {
       case "created":
-        return json(200, { id: result.id, notice: "MI204" });
+        return json(200, {
+          id: result.id,
+          notice: result.ids.length > 1 ? "MI205" : "MI204",
+        });
       case "confirm":
         return json(409, { confirm: true, message: result.message });
       case "invalid":

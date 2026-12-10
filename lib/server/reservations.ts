@@ -2,11 +2,16 @@ import "server-only";
 import {
   checkApplication,
   canWithdraw,
-  normalizeInput,
-  reservationInputSchema,
   slotStatuses,
   type ApplicationIssue,
 } from "@/lib/domain/reservation-core";
+import {
+  overlapMessage,
+  overlappingEntries,
+  parseApplyBatch,
+  withEntryPrefix,
+  type BatchEntry,
+} from "@/lib/domain/reservation-batch";
 import type { SlotNo } from "@/lib/domain/periods";
 import { applicationMessage } from "@/lib/domain/reservation-text";
 import { ALL_FREE } from "@/lib/domain/room-status";
@@ -31,6 +36,8 @@ export const UUID =
 
 export type IssueView = {
   code: string;
+  /** まとめて申請したとき、どの件か(0 から数える)。1 件だけのときは、ない。 */
+  entry?: number;
   field:
     "room" | "date" | "slots" | "purpose" | "note" | "requester" | "general";
   message: string;
@@ -50,7 +57,7 @@ export const FIELD: Record<ApplicationIssue["code"], IssueView["field"]> = {
 };
 
 export type ApplyResult =
-  | { kind: "created"; id: string }
+  | { kind: "created"; id: string; ids: string[] }
   | { kind: "invalid"; issues: IssueView[] }
   | { kind: "bad_request" };
 
@@ -86,65 +93,115 @@ export async function loadFixedSlots(roomId: string, date: string, now: Date) {
   });
 }
 
-/** S06: an application by the signed-in user. `raw` is whatever the client sent. */
+/**
+ * R4-2〜R4-5 を、まとめて申請した全部の件について確認する。教室が使えないこと (ME109) は 1 回だけ。
+ * 同じ日で枠が重なる 2 件 (ME112) も、ここで見つける。1 件でも出れば、全部断る(呼ぶ側)。
+ */
+export async function checkBatch(
+  room: { id: string } | null,
+  entries: readonly BatchEntry[],
+  now: Date,
+): Promise<IssueView[]> {
+  const today = schoolToday(now);
+  const dates = [...new Set(entries.map((entry) => entry.date))].sort();
+  const [fixedList, closures] = await Promise.all([
+    Promise.all(
+      dates.map((date) =>
+        room ? loadFixedSlots(room.id, date, now) : Promise.resolve(ALL_FREE),
+      ),
+    ),
+    listSchoolClosures(addDays(dates[0], -60), dates[dates.length - 1]),
+  ]);
+  const fixedByDate = new Map(dates.map((date, i) => [date, fixedList[i]]));
+  const many = entries.length > 1;
+  const issues: IssueView[] = [];
+  entries.forEach((entry, index) => {
+    for (const issue of checkApplication({
+      roomActive: room !== null,
+      date: entry.date,
+      slots: entry.slots,
+      purpose: entry.purpose,
+      note: entry.note,
+      slotStatuses: fixedByDate.get(entry.date)!,
+      now,
+      closures,
+    })) {
+      // 教室のことは、全部の件で同じなので、1 回だけ
+      if (index > 0 && issue.code === "ME109") continue;
+      const message = applicationMessage(issue, { date: entry.date, today });
+      issues.push({
+        code: issue.code,
+        ...(many ? { entry: index } : {}),
+        field: FIELD[issue.code],
+        message: withEntryPrefix(
+          message,
+          index,
+          entries.length,
+          entry.date,
+          today,
+        ),
+      });
+    }
+  });
+  for (const [a, b] of overlappingEntries(entries)) {
+    issues.push({
+      code: "ME112",
+      entry: b,
+      field: "slots",
+      message: overlapMessage(a, b),
+    });
+  }
+  return issues;
+}
+
+/**
+ * S06: an application by the signed-in user. `raw` is whatever the client sent: one reservation (the old
+ * shape) or `entries` (まとめて、最大 10 件。全部通らなければ全部断る。通れば、全部を 1 回の処理で作る)。
+ */
 export async function createReservation(
   user: CurrentUser,
   raw: unknown,
   now: Date,
 ): Promise<ApplyResult> {
-  const parsed = reservationInputSchema.safeParse(raw);
-  if (!parsed.success) return { kind: "bad_request" };
-  const input = normalizeInput(parsed.data);
+  const batch = parseApplyBatch(raw);
+  if (batch === null) return { kind: "bad_request" };
 
   const db = getDb();
-  const room = UUID.test(input.roomId)
+  const room = UUID.test(batch.roomId)
     ? await db.room.findFirst({
-        where: { id: input.roomId, active: true },
+        where: { id: batch.roomId, active: true },
         select: { id: true },
       })
     : null;
 
-  const [fixed, closures] = await Promise.all([
-    room ? loadFixedSlots(room.id, input.date, now) : Promise.resolve(ALL_FREE),
-    listSchoolClosures(addDays(input.date, -60), input.date),
-  ]);
-  const issues = checkApplication({
-    roomActive: room !== null,
-    date: input.date,
-    slots: input.slots,
-    purpose: input.purpose,
-    note: input.note,
-    slotStatuses: fixed,
-    now,
-    closures,
-  });
+  const issues = await checkBatch(room, batch.entries, now);
   if (issues.length > 0 || room === null) {
-    const today = schoolToday(now);
-    return {
-      kind: "invalid",
-      issues: issues.map((issue) => ({
-        code: issue.code,
-        field: FIELD[issue.code],
-        message: applicationMessage(issue, { date: input.date, today }),
-      })),
-    };
+    return { kind: "invalid", issues };
   }
 
-  const created = await db.reservation.create({
-    data: {
-      roomId: room.id,
-      date: textToDateColumn(input.date),
-      purpose: input.purpose,
-      note: input.note,
-      status: "PENDING",
-      proxy: false,
-      applicantId: user.id,
-      applicantName: user.name.slice(0, 100),
-      slots: { create: input.slots.map((slot) => ({ slot })) },
-    },
-    select: { id: true },
-  });
-  return { kind: "created", id: created.id };
+  const created = await db.$transaction(
+    batch.entries.map((entry) =>
+      db.reservation.create({
+        data: {
+          roomId: room.id,
+          date: textToDateColumn(entry.date),
+          purpose: entry.purpose,
+          note: entry.note,
+          status: "PENDING",
+          proxy: false,
+          applicantId: user.id,
+          applicantName: user.name.slice(0, 100),
+          slots: { create: entry.slots.map((slot) => ({ slot })) },
+        },
+        select: { id: true },
+      }),
+    ),
+  );
+  return {
+    kind: "created",
+    id: created[0].id,
+    ids: created.map((item) => item.id),
+  };
 }
 
 export type WithdrawResult =

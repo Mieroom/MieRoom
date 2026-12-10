@@ -73,7 +73,11 @@ beforeEach(() => {
   mocks.approveReservation.mockResolvedValue({ kind: "done", notice: "MI201" });
   mocks.rejectReservation.mockResolvedValue({ kind: "done", notice: "MI202" });
   mocks.cancelReservation.mockResolvedValue({ kind: "done", notice: "MI203" });
-  mocks.createProxyReservation.mockResolvedValue({ kind: "created", id: "r1" });
+  mocks.createProxyReservation.mockResolvedValue({
+    kind: "created",
+    id: "r1",
+    ids: ["r1"],
+  });
   mocks.createBlock.mockResolvedValue({
     kind: "created",
     reservations: 2,
@@ -208,6 +212,27 @@ describe("承認・却下・取消", () => {
 });
 
 describe("代理入力", () => {
+  it("まとめて入れたら(2 件以上)MI205。1 件なら MI204", async () => {
+    mocks.createProxyReservation.mockResolvedValue({
+      kind: "created",
+      id: "r1",
+      ids: ["r1", "r2"],
+    });
+    const many = await proxy(
+      post("/teacher/reservations/proxy", { entries: [{}, {}] }),
+    );
+    expect(await many.json()).toEqual({ id: "r1", notice: "MI205" });
+    mocks.createProxyReservation.mockResolvedValue({
+      kind: "created",
+      id: "r1",
+      ids: ["r1"],
+    });
+    const one = await proxy(
+      post("/teacher/reservations/proxy", { entries: [{}] }),
+    );
+    expect(await one.json()).toEqual({ id: "r1", notice: "MI204" });
+  });
+
   it("できたら MI204。confirmed は入力から切り離して渡す", async () => {
     const response = await proxy(
       post("/teacher/reservations/proxy", {

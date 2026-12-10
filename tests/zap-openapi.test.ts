@@ -103,7 +103,15 @@ describe("OpenAPI の定義", () => {
       }
     ).requestBody.content["application/json"].schema.properties;
     expect(body.roomId.type).toBe("string");
-    expect(body.slots.type).toBe("array");
+    // 予約は、まとめて(entries。件ごとに日付・枠・用途・備考)送る形を教える
+    expect(body.entries.type).toBe("array");
+    const item = (
+      body.entries as unknown as {
+        items: { properties: Record<string, { type: string }> };
+      }
+    ).items.properties;
+    expect(item.date.type).toBe("string");
+    expect(item.slots.type).toBe("array");
     const block = (
       spec.paths["/teacher/blocks/create"].post as {
         requestBody: {

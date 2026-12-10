@@ -1,0 +1,212 @@
+import { describe, expect, it } from "vitest";
+import {
+  MAX_RESERVATION_ENTRIES,
+  overlapMessage,
+  overlappingEntries,
+  parseApplyBatch,
+  parseProxyBatch,
+  withEntryPrefix,
+  type BatchEntry,
+} from "@/lib/domain/reservation-batch";
+
+// 予約をまとめて申請する (2026-12-10): 本文の読み取りと、同じ日の枠の重なり。
+
+const ROOM = "5b0f2f3a-8a4e-4a39-8a5c-1e6a0a1d3b11";
+const entry = (over: Record<string, unknown> = {}) => ({
+  date: "2026-12-16",
+  slots: ["1", "2"],
+  purpose: "就活",
+  note: "",
+  ...over,
+});
+
+describe("parseApplyBatch", () => {
+  it("古い形(日付 1 つ)は、1 件の申請として読む。枠は小さい順で、重ならない", () => {
+    expect(
+      parseApplyBatch({ roomId: ROOM, ...entry({ slots: ["6", "5", "5"] }) }),
+    ).toEqual({
+      roomId: ROOM,
+      entries: [
+        { date: "2026-12-16", slots: [5, 6], purpose: "就活", note: "" },
+      ],
+    });
+  });
+
+  it("新しい形(entries)は、件の並びのまま読む。前後の空白は取る", () => {
+    const batch = parseApplyBatch({
+      roomId: ROOM,
+      entries: [
+        entry({ date: "2026-12-10", slots: ["1"], purpose: " 就活 " }),
+        entry({
+          date: "2026-12-10",
+          slots: ["4"],
+          purpose: "自習",
+          note: " メモ ",
+        }),
+        entry({ date: "2026-12-15", slots: ["4", "3"] }),
+      ],
+    });
+    expect(batch?.entries).toEqual([
+      { date: "2026-12-10", slots: [1], purpose: "就活", note: "" },
+      { date: "2026-12-10", slots: [4], purpose: "自習", note: "メモ" },
+      { date: "2026-12-15", slots: [3, 4], purpose: "就活", note: "" },
+    ]);
+  });
+
+  it("件数: 1〜10 件。0 件と 11 件は、読めない(null)", () => {
+    const many = (n: number) => ({
+      roomId: ROOM,
+      entries: Array.from({ length: n }, () => entry()),
+    });
+    expect(MAX_RESERVATION_ENTRIES).toBe(10);
+    expect(parseApplyBatch(many(1))?.entries).toHaveLength(1);
+    expect(parseApplyBatch(many(10))?.entries).toHaveLength(10);
+    expect(parseApplyBatch(many(0))).toBeNull();
+    expect(parseApplyBatch(many(11))).toBeNull();
+  });
+
+  it("形が違うものは、読めない(null): 日付の形、枠の範囲、文字の長さ、型", () => {
+    const base = { roomId: ROOM, entries: [entry()] };
+    expect(parseApplyBatch(base)).not.toBeNull();
+    for (const bad of [
+      { ...base, entries: [entry({ date: "2026-13-40" })] },
+      { ...base, entries: [entry({ date: "2026/12/16" })] },
+      { ...base, entries: [entry({ slots: ["0"] })] },
+      { ...base, entries: [entry({ slots: ["9"] })] },
+      { ...base, entries: [entry({ slots: Array(9).fill("1") })] },
+      { ...base, entries: [entry({ purpose: "x".repeat(21) })] },
+      { ...base, entries: [entry({ note: "x".repeat(2001) })] },
+      { ...base, entries: [{ date: "2026-12-16" }] },
+      { ...base, entries: "x" },
+      { ...base, entries: [null] },
+      { roomId: 1, entries: [entry()] },
+      { entries: [entry()] },
+      { roomId: "x".repeat(65), entries: [entry()] },
+      null,
+      "x",
+      42,
+      [],
+    ]) {
+      expect(parseApplyBatch(bad), JSON.stringify(bad)).toBeNull();
+    }
+  });
+
+  it("entries がある本文では、古い形の項目は使わない(date だけ・枠だけを足しても、件は増えない)", () => {
+    const batch = parseApplyBatch({
+      roomId: ROOM,
+      date: "2026-12-30",
+      slots: ["8"],
+      entries: [entry({ date: "2026-12-10" })],
+    });
+    expect(batch?.entries).toHaveLength(1);
+    expect(batch?.entries[0].date).toBe("2026-12-10");
+  });
+
+  it("申請者・状態・代理の印は、読み取りの結果に出てこない", () => {
+    const batch = parseApplyBatch({
+      roomId: ROOM,
+      applicantId: "x",
+      status: "APPROVED",
+      proxy: true,
+      entries: [
+        { ...entry(), status: "APPROVED", proxy: true, applicantId: "x" },
+      ],
+    });
+    expect(JSON.stringify(batch)).not.toMatch(/APPROVED|applicantId|proxy/);
+  });
+});
+
+describe("parseProxyBatch", () => {
+  it("依頼者は、全部の件で共通。古い形も読める", () => {
+    expect(
+      parseProxyBatch({
+        roomId: ROOM,
+        requesterName: "山田",
+        entries: [entry(), entry({ date: "2026-12-17" })],
+      }),
+    ).toMatchObject({ requesterName: "山田", entries: [{}, {}] });
+    expect(
+      parseProxyBatch({ roomId: ROOM, ...entry(), requesterId: "stu-1" }),
+    ).toMatchObject({
+      requesterId: "stu-1",
+      entries: [{ date: "2026-12-16" }],
+    });
+  });
+
+  it("依頼者の長さが多すぎるときは、読めない。件数の上限も同じ", () => {
+    expect(
+      parseProxyBatch({
+        roomId: ROOM,
+        requesterName: "x".repeat(201),
+        entries: [entry()],
+      }),
+    ).toBeNull();
+    expect(
+      parseProxyBatch({
+        roomId: ROOM,
+        entries: Array.from({ length: 11 }, () => entry()),
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("overlappingEntries (同じ日で、枠が重なる 2 件)", () => {
+  const e = (date: string, ...slots: number[]): BatchEntry => ({
+    date,
+    slots: slots as BatchEntry["slots"],
+    purpose: "自習",
+    note: "",
+  });
+
+  it("同じ日で、1 つでも同じ枠があれば、重なり(小さい番号が先)", () => {
+    expect(
+      overlappingEntries([e("2026-12-10", 1, 2), e("2026-12-10", 2, 3)]),
+    ).toEqual([[0, 1]]);
+  });
+
+  it("違う日、または、同じ日でも枠が別なら、重ならない(同じ日に別の用途で 1限と4限は、よい)", () => {
+    expect(
+      overlappingEntries([e("2026-12-10", 1), e("2026-12-10", 4)]),
+    ).toEqual([]);
+    expect(
+      overlappingEntries([e("2026-12-10", 1), e("2026-12-11", 1)]),
+    ).toEqual([]);
+  });
+
+  it("3 件以上でも、重なる組を全部出す", () => {
+    expect(
+      overlappingEntries([
+        e("2026-12-10", 1),
+        e("2026-12-10", 1),
+        e("2026-12-10", 1, 2),
+        e("2026-12-11", 1),
+      ]),
+    ).toEqual([
+      [0, 1],
+      [0, 2],
+      [1, 2],
+    ]);
+    expect(overlappingEntries([])).toEqual([]);
+  });
+});
+
+describe("文面", () => {
+  it("2 件以上のときだけ、「N件目(日付): 」を前に付ける。1 件だけなら、そのまま", () => {
+    expect(
+      withEntryPrefix("使えません。", 1, 3, "2026-12-10", "2026-12-09"),
+    ).toBe("2件目(12/10(木)): 使えません。");
+    expect(
+      withEntryPrefix("使えません。", 0, 1, "2026-12-10", "2026-12-09"),
+    ).toBe("使えません。");
+  });
+
+  it("重なりの文は、1 から数えた番号で、どちらも出す", () => {
+    expect(overlapMessage(0, 2)).toContain("1件目と3件目");
+  });
+
+  it("今年でない日付は、年も出る", () => {
+    expect(withEntryPrefix("x", 0, 2, "2027-01-04", "2026-12-30")).toBe(
+      "1件目(2027/1/4(月)): x",
+    );
+  });
+});

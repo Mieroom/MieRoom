@@ -30,12 +30,23 @@ export type Entry = {
   note?: string;
 };
 
+// 予約は、まとめて(entries。最大 10 件)送る形を教える。古い形(日付 1 つ)も受け付けるが、検査では新しい形を使う。
 const reservation = {
   roomId: UUID,
-  date: "2026-12-14",
-  slots: [1, 2],
-  purpose: "自習",
-  note: "メモ",
+  entries: [
+    {
+      date: "2026-12-14",
+      slots: [1, 2],
+      purpose: "自習",
+      note: "メモ",
+    },
+    {
+      date: "2026-12-15",
+      slots: [4],
+      purpose: "就活",
+      note: "",
+    },
+  ],
 };
 
 export const ENTRIES: Entry[] = [

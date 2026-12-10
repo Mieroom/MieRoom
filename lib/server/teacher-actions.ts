@@ -4,23 +4,22 @@ import type { PeriodNo, SlotNo } from "@/lib/domain/periods";
 import {
   canCancel,
   canReject,
-  checkApplication,
   checkApproval,
   checkBlockInput,
   lessonInBlock,
-  normalizeInput,
   normalizeRequesterName,
-  proxyInputSchema,
   REQUESTER_NAME_MAX,
   reservationInBlock,
   type BlockRange,
 } from "@/lib/domain/reservation-core";
 import {
-  applicationMessage,
+  parseProxyBatch,
+  withEntryPrefix,
+} from "@/lib/domain/reservation-batch";
+import {
   blockerMessage,
   blockIssueMessage,
 } from "@/lib/domain/reservation-text";
-import { ALL_FREE } from "@/lib/domain/room-status";
 import {
   addDays,
   dateColumnToText,
@@ -30,11 +29,10 @@ import {
 } from "@/lib/domain/school-date";
 import { MESSAGES } from "@/lib/messages";
 import { getDb } from "./db";
-import { listSchoolClosures } from "./queries/common";
 import { toStored } from "./queries/reservations";
 import { loadApprovalFacts } from "./queries/review";
 import { findSelectableStudent } from "./requesters";
-import { FIELD, loadFixedSlots, UUID, type IssueView } from "./reservations";
+import { checkBatch, UUID, type IssueView } from "./reservations";
 import type { CurrentUser } from "./session";
 
 // What a 先生 does with reservations and 使用止め (S10〜S13). The routes have checked the site, the
@@ -171,7 +169,7 @@ export async function cancelReservation(
 // ---------------------------------------------------------------- 代理入力 (R4-9)
 
 export type ProxyResult =
-  | { kind: "created"; id: string }
+  | { kind: "created"; id: string; ids: string[] }
   | { kind: "invalid"; issues: IssueView[] }
   | { kind: "confirm"; message: string }
   | { kind: "bad_request" };
@@ -179,7 +177,9 @@ export type ProxyResult =
 /**
  * S12. The same checks as an application (R4-2〜R4-5) and the ones of an approval (R4-7); it is
  * saved as approved, by the 先生 who entered it. The applicant and the one who handled it are
- * the signed-in user, never something sent in the request.
+ * the 先生, unless a student was chosen as the requester (then the student is the applicant).
+ * まとめて(`entries`、最大 10 件)入れたときは、全部確認し、1 件でも通らなければ全部断る。確認の窓 (MC201) は
+ * 1 回だけ。通れば、全部を 1 回の処理で作る。
  */
 export async function createProxyReservation(
   user: CurrentUser,
@@ -187,15 +187,14 @@ export async function createProxyReservation(
   confirmed: boolean,
   now: Date,
 ): Promise<ProxyResult> {
-  const parsed = proxyInputSchema.safeParse(raw);
-  if (!parsed.success) return { kind: "bad_request" };
-  const input = normalizeInput(parsed.data);
+  const batch = parseProxyBatch(raw);
+  if (batch === null) return { kind: "bad_request" };
 
-  // 依頼者 (R4-9): 登録済みの生徒を選ぶか、名前を文字で入れる。どちらかが、必須。
+  // 依頼者 (R4-9): 登録済みの生徒を選ぶか、名前を文字で入れる。どちらかが、必須。全部の件で共通。
   let linked: { id: string; name: string } | null = null;
   let requesterName: string | null = null;
   const requesterIssues: IssueView[] = [];
-  const requesterId = parsed.data.requesterId?.trim() ?? "";
+  const requesterId = batch.requesterId?.trim() ?? "";
   if (requesterId !== "") {
     linked = await findSelectableStudent(requesterId, user.id);
     if (linked === null) {
@@ -206,7 +205,7 @@ export async function createProxyReservation(
       });
     }
   } else {
-    const named = normalizeRequesterName(parsed.data.requesterName);
+    const named = normalizeRequesterName(batch.requesterName);
     if (named.ok) requesterName = named.value;
     else {
       requesterIssues.push({
@@ -221,82 +220,79 @@ export async function createProxyReservation(
   }
 
   const db = getDb();
-  const room = UUID.test(input.roomId)
+  const room = UUID.test(batch.roomId)
     ? await db.room.findFirst({
-        where: { id: input.roomId, active: true },
+        where: { id: batch.roomId, active: true },
         select: { id: true },
       })
     : null;
-  const [fixed, closures] = await Promise.all([
-    room ? loadFixedSlots(room.id, input.date, now) : Promise.resolve(ALL_FREE),
-    listSchoolClosures(addDays(input.date, -60), input.date),
-  ]);
   const today = schoolToday(now);
-  const issues: IssueView[] = checkApplication({
-    roomActive: room !== null,
-    date: input.date,
-    slots: input.slots,
-    purpose: input.purpose,
-    note: input.note,
-    slotStatuses: fixed,
-    now,
-    closures,
-  }).map((issue) => ({
-    code: issue.code,
-    field: FIELD[issue.code],
-    message: applicationMessage(issue, { date: input.date, today }),
-  }));
-
+  const many = batch.entries.length > 1;
+  const issues: IssueView[] = await checkBatch(room, batch.entries, now);
   issues.push(...requesterIssues);
 
   let otherApproved = false;
   if (room !== null && issues.length === 0) {
-    const facts = (
-      await loadApprovalFacts(
-        [
-          {
-            key: "p",
-            roomId: room.id,
-            date: input.date,
-            slots: input.slots,
-          },
-        ],
-        now,
-      )
-    ).get("p")!;
-    otherApproved = facts.otherApproved;
-    if (facts.undecidedClasses.length > 0) {
-      issues.push({
-        code: "ME201",
-        field: "date",
-        message: MESSAGES.ME201(facts.undecidedClasses.join("、")),
-      });
-    }
+    const facts = await loadApprovalFacts(
+      batch.entries.map((entry, index) => ({
+        key: `p${index}`,
+        roomId: room.id,
+        date: entry.date,
+        slots: entry.slots,
+      })),
+      now,
+    );
+    batch.entries.forEach((entry, index) => {
+      const fact = facts.get(`p${index}`)!;
+      if (fact.otherApproved) otherApproved = true;
+      if (fact.undecidedClasses.length > 0) {
+        issues.push({
+          code: "ME201",
+          ...(many ? { entry: index } : {}),
+          field: "date",
+          message: withEntryPrefix(
+            MESSAGES.ME201(fact.undecidedClasses.join("、")),
+            index,
+            batch.entries.length,
+            entry.date,
+            today,
+          ),
+        });
+      }
+    });
   }
   if (issues.length > 0 || room === null) return { kind: "invalid", issues };
   if (otherApproved && !confirmed) {
     return { kind: "confirm", message: MESSAGES.MC201 };
   }
 
-  const created = await db.reservation.create({
-    data: {
-      roomId: room.id,
-      date: textToDateColumn(input.date),
-      purpose: input.purpose,
-      note: input.note,
-      status: "APPROVED",
-      proxy: true,
-      // 生徒を選んだときは、申請者がその生徒 (生徒の「自分の予約」に出る)。選ばないときは、
-      // 申請者は入れた先生で、依頼者の名前を文字で持つ。対応した先生は、どちらも入れた先生。
-      applicantId: linked?.id ?? user.id,
-      applicantName: (linked?.name ?? user.name).slice(0, 100),
-      requesterName,
-      ...handled(user, now),
-      slots: { create: input.slots.map((slot) => ({ slot })) },
-    },
-    select: { id: true },
-  });
-  return { kind: "created", id: created.id };
+  const created = await db.$transaction(
+    batch.entries.map((entry) =>
+      db.reservation.create({
+        data: {
+          roomId: room.id,
+          date: textToDateColumn(entry.date),
+          purpose: entry.purpose,
+          note: entry.note,
+          status: "APPROVED",
+          proxy: true,
+          // 生徒を選んだときは、申請者がその生徒 (生徒の「自分の予約」に出る)。選ばないときは、
+          // 申請者は入れた先生で、依頼者の名前を文字で持つ。対応した先生は、どちらも入れた先生。
+          applicantId: linked?.id ?? user.id,
+          applicantName: (linked?.name ?? user.name).slice(0, 100),
+          requesterName,
+          ...handled(user, now),
+          slots: { create: entry.slots.map((slot) => ({ slot })) },
+        },
+        select: { id: true },
+      }),
+    ),
+  );
+  return {
+    kind: "created",
+    id: created[0].id,
+    ids: created.map((item) => item.id),
+  };
 }
 
 // ---------------------------------------------------------------- 使用止め (R4-10)

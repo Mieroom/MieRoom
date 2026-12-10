@@ -13,7 +13,10 @@ export async function POST(request: NextRequest): Promise<Response> {
   try {
     const result = await createReservation(allowed.user, body, new Date());
     if (result.kind === "created") {
-      return json(200, { id: result.id, notice: "MI101" });
+      return json(200, {
+        id: result.id,
+        notice: result.ids.length > 1 ? "MI105" : "MI101",
+      });
     }
     if (result.kind === "invalid") return json(400, { issues: result.issues });
     return json(400, { message: SYSTEM_ERROR_MESSAGE });
