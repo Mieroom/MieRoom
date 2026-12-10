@@ -1,17 +1,18 @@
-import Form from "next/form";
 import {
   MyClassSelect,
   type ClassOption,
 } from "@/components/shell/my-class-select";
 import { LinkButton } from "@/components/ui/button";
-import { SearchField } from "@/components/ui/form";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Badge, Callout, Card } from "@/components/ui/parts";
 import type { ClosureItem } from "@/lib/domain/closures";
 import { PERIODS } from "@/lib/domain/periods";
 import { formatDate, formatLongDate } from "@/lib/domain/school-date";
 import { MESSAGES } from "@/lib/messages";
-import { withQuery } from "@/lib/url";
+import {
+  HomePinnedTeachers,
+  type PinnableTeacher,
+} from "./home-pinned-teachers";
 import {
   isRunning,
   LessonBadges,
@@ -33,13 +34,11 @@ function CurrentLessonCard({
   className = "",
   selected,
   lessons,
-  timetableHref,
 }: {
   /** Grid placement only. */
   className?: string;
   selected: boolean;
   lessons: HomeLessons;
-  timetableHref: string;
 }) {
   const current = lessons.kind === "ready" ? lessons.current : null;
   // Card's look with its own tint and border (not Card + className: overriding
@@ -81,12 +80,6 @@ function CurrentLessonCard({
       ) : (
         <h2 className="mb-6 mt-5 text-[19px] font-bold">{MESSAGES.MI003}</h2>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <LinkButton variant="primary" href={timetableHref}>
-          今日の時間割を見る
-          <Icon name="arrow" size={15} />
-        </LinkButton>
-      </div>
     </div>
   );
 }
@@ -212,6 +205,7 @@ export function HomeView({
   yearChanged,
   lessons,
   closure,
+  teachers,
   minutes,
   todayTimetable,
 }: {
@@ -223,6 +217,8 @@ export function HomeView({
   lessons: HomeLessons;
   /** 直近の休み・行事 1 つ(今日が期間に入っていればそれ)。null: 予定なし。 */
   closure: ClosureItem | null;
+  /** 先生全員の名前と位置。☆を付けた分だけ、ブラウザで選んで出す。 */
+  teachers: PinnableTeacher[];
   /** Minutes since midnight, Japan time: which period is running. */
   minutes: number;
   /** Today for the chosen class. null: no class chosen. */
@@ -268,11 +264,6 @@ export function HomeView({
           className="lg:col-start-1 lg:row-start-1"
           selected={selectedClassId !== null}
           lessons={lessons}
-          timetableHref={withQuery("/timetable", {
-            class: selectedClassId,
-            view: "day",
-            date: today,
-          })}
         />
         <Card className="p-6 lg:col-start-1 lg:row-start-2">
           <h2 className="text-[17px] font-bold">次の授業</h2>
@@ -306,15 +297,9 @@ export function HomeView({
         <Card className="flex flex-col p-6 lg:col-start-2 lg:row-start-1">
           <CardLabel icon="pin">先生の位置</CardLabel>
           <h2 className="mt-2 text-[17px] font-bold">先生は、どこにいる?</h2>
-          <Form action="/teachers" className="mt-4">
-            <SearchField
-              name="q"
-              aria-label="探したい先生の名前"
-              placeholder="先生の名前で探す"
-            />
-          </Form>
+          <HomePinnedTeachers teachers={teachers} />
           {/* -ml-3.5 lines the label up with the text above (subtle has no border to show). */}
-          <div className="mt-2">
+          <div className="mt-auto pt-2">
             <LinkButton variant="subtle" href="/teachers" className="-ml-3.5">
               先生一覧へ
               <Icon name="arrow" size={14} />

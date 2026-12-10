@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  pinnedOnly,
   MAX_PINNED_TEACHERS,
   parsePins,
   pinnedFirst,
@@ -73,5 +74,19 @@ describe("先生一覧の「上に固定」(S05)", () => {
   it("いない先生の番号(削除・絞り込みで出ていない)があっても、人は増えも減りもしない", () => {
     expect(order(["zzz", "c"])).toEqual(["c", "a", "b", "d"]);
     expect(rows.map((row) => row.id)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  const only = (pins: string[]) => pinnedOnly(rows, pins).map((row) => row.id);
+
+  it("ホーム用: 固定した先生だけ、元の順(表記の順)で。押した順ではない", () => {
+    expect(only(["d", "b"])).toEqual(["b", "d"]);
+    expect(only(["b", "d"])).toEqual(["b", "d"]);
+  });
+
+  it("ホーム用: 固定がなければ空。いない先生の番号は無視する", () => {
+    expect(only([])).toEqual([]);
+    expect(only(["zzz"])).toEqual([]);
+    expect(only(["zzz", "c"])).toEqual(["c"]);
+    expect(rows).toHaveLength(4);
   });
 });

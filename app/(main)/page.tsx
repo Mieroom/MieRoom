@@ -1,4 +1,6 @@
 import { HomeView } from "@/components/screens/home-view";
+import { AutoRefresh } from "@/components/ui/auto-refresh";
+import { AUTO_REFRESH_MS } from "@/lib/domain/auto-refresh";
 import { nearestClosure } from "@/lib/domain/closures";
 import {
   addDays,
@@ -9,6 +11,7 @@ import {
 import {
   listClassesForYear,
   listClosuresForClass,
+  loadTeacherDirectory,
 } from "@/lib/server/queries/common";
 import {
   loadHomeLessons,
@@ -28,7 +31,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   const classes = await listClassesForYear(year);
   const requested = one(params.class);
   const selected = classes.find((item) => item.id === requested) ?? null;
-  const [closures, lessons, todayDays] = await Promise.all([
+  const [closures, lessons, todayDays, directory] = await Promise.all([
     listClosuresForClass(today, addDays(today, 366), selected?.id ?? null),
     selected
       ? loadHomeLessons(selected.id, today, minutes)
@@ -37,19 +40,29 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     selected
       ? loadTimetableDays([today], { classId: selected.id, teacherId: null })
       : [],
+    // 先生の位置: ☆を付けた分は、ブラウザが選ぶ。サーバーが渡すのは、名前と位置だけ。
+    loadTeacherDirectory(year, ""),
   ]);
 
   return (
-    <HomeView
-      today={today}
-      classes={classes}
-      selectedClassId={selected?.id ?? null}
-      todayFiscalYear={year}
-      yearChanged={one(params.notice) === "year-changed"}
-      lessons={lessons}
-      closure={nearestClosure(today, closures)}
-      minutes={minutes}
-      todayTimetable={todayDays[0] ?? null}
-    />
+    <>
+      <AutoRefresh intervalMs={AUTO_REFRESH_MS.teachers} />
+      <HomeView
+        today={today}
+        classes={classes}
+        selectedClassId={selected?.id ?? null}
+        todayFiscalYear={year}
+        yearChanged={one(params.notice) === "year-changed"}
+        lessons={lessons}
+        closure={nearestClosure(today, closures)}
+        minutes={minutes}
+        teachers={directory.map(({ id, name, location }) => ({
+          id,
+          name,
+          location,
+        }))}
+        todayTimetable={todayDays[0] ?? null}
+      />
+    </>
   );
 }

@@ -41,3 +41,12 @@ export function pinnedFirst<T extends { id: string }>(
     ...items.filter((item) => !pinned.has(item.id)),
   ];
 }
+
+/** Only the pinned ones, in the given order (表記の順). Pins of teachers that are gone are ignored. */
+export function pinnedOnly<T extends { id: string }>(
+  items: readonly T[],
+  pins: readonly string[],
+): T[] {
+  const pinned = new Set(pins);
+  return items.filter((item) => pinned.has(item.id));
+}

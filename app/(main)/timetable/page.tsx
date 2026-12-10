@@ -43,7 +43,7 @@ export default async function TimetablePage({
   const requestedDate = one(params.date);
   const date = isSchoolDate(requestedDate) ? requestedDate : today;
   // The month opens by default. view=day is one day in detail (a date of the month,
-  // or ホームの「今日の時間割を見る」). An old view=week link shows the month.
+  // or an old link from ホーム). An old view=week link shows the month.
   const mode: TimetableMode = one(params.view) === "day" ? "day" : "month";
   // 週の始まり。選んだ方はブラウザが覚えて、URL で送ってくる (week-start-memory.tsx)。
   const weekStart = parseWeekStart(one(params.start));

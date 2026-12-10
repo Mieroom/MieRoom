@@ -4,54 +4,15 @@ import { useMemo, useSyncExternalStore } from "react";
 import { Icon } from "@/components/ui/icon";
 import { Badge, Card } from "@/components/ui/parts";
 import { parsePins, pinnedFirst, togglePin } from "@/lib/domain/teacher-pins";
+import { readStored, subscribe, writeStored } from "./teacher-pin-store";
+import { locationTitle } from "./teacher-location";
 import type { TeacherLocation, TeacherRow } from "./teachers-view";
 
 // The cards of S05. A browser component only because of the pins: they live in this
 // browser's storage. The server renders the 表記の順, and the pins apply on arrival.
 
-const STORAGE_KEY = "mieroom.pinnedTeachers";
-
-const listeners = new Set<() => void>();
-// Used when storage cannot be written: the pins then last until the page is reloaded.
-let unsaved: string | null = null;
-
-function readStored(): string | null {
-  if (unsaved !== null) return unsaved;
-  try {
-    return localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeStored(value: string) {
-  try {
-    localStorage.setItem(STORAGE_KEY, value);
-    unsaved = null;
-  } catch {
-    unsaved = value;
-  }
-  listeners.forEach((listener) => listener());
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  window.addEventListener("storage", listener); // changed in another tab
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", listener);
-  };
-}
-
 function LocationBox({ location }: { location: TeacherLocation }) {
-  const title =
-    location.kind === "room"
-      ? location.room
-      : location.kind === "out-of-area"
-        ? "検知エリア外"
-        : location.kind === "unavailable"
-          ? "確認できません"
-          : "位置情報なし";
+  const title = locationTitle(location);
   const note =
     location.kind === "room"
       ? "いま検知されている教室です"

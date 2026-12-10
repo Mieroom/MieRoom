@@ -442,6 +442,16 @@ export function sampleFor(
                     ),
                   }
             }
+            teachers={TEACHERS.map((item, index) => ({
+              id: item.id,
+              name: item.name,
+              location:
+                index % 3 === 0
+                  ? ({ kind: "room", room: "302" } as const)
+                  : index % 3 === 1
+                    ? ({ kind: "out-of-area" } as const)
+                    : ({ kind: "no-tag" } as const),
+            }))}
             closure={
               one(params.closure) === "none"
                 ? null
