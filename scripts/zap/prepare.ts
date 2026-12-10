@@ -1,18 +1,23 @@
 // ZAP の検査の準備: 使い捨ての DB を、画面を通すテストと同じ内容にして、管理者のログインの印 (cookie) を作る。
 // 接続先は、e2e の安全装置を通ったものだけ (DB を空にするので、外の DB なら、何もせず止まる)。
 //
-//   npx tsx scripts/zap/prepare.ts <cookie を書くファイル>
+//   npx tsx scripts/zap/prepare.ts <cookie を書くファイル> [student|teacher|admin]   (省略は admin)
 
 import { readFileSync, writeFileSync } from "node:fs";
 import globalSetup from "../../e2e/support/global-setup";
 
 async function main() {
-  const [output] = process.argv.slice(2);
+  const [output, role = "admin"] = process.argv.slice(2);
   if (!output) {
-    throw new Error("使い方: tsx scripts/zap/prepare.ts <出力のファイル>");
+    throw new Error(
+      "使い方: tsx scripts/zap/prepare.ts <出力のファイル> [student|teacher|admin]",
+    );
+  }
+  if (role !== "student" && role !== "teacher" && role !== "admin") {
+    throw new Error("役割は student・teacher・admin のどれか");
   }
   await globalSetup();
-  const state = JSON.parse(readFileSync("e2e/.auth/admin.json", "utf8")) as {
+  const state = JSON.parse(readFileSync(`e2e/.auth/${role}.json`, "utf8")) as {
     cookies: { name: string; value: string }[];
   };
   const { name, value } = state.cookies[0];

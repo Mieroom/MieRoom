@@ -132,9 +132,16 @@ export function messageStats(har: unknown, origin: string): MessageStats {
   };
 }
 
-/** ログインの状態が、意図どおりだったか。違えば、理由を返す。 */
+export type ScanMode = "anonymous" | "student" | "teacher" | "admin";
+
+/**
+ * ログインの状態が、意図どおりだったか。違えば、理由を返す。
+ * 管理者は画面が開けていること、ログインなしは管理者の画面が 200 にならないことを、記録で確かめる。
+ * 学生・先生は、権限のない管理者の画面でも「権限がありません」の画面を 200 で返す作りなので、記録の
+ * 状態では分けられない。ワークフローが、検査の前後に、役割ごとに別の方法で確かめる (zap-active.yml)。
+ */
 export function loginProblem(
-  mode: "admin" | "anonymous",
+  mode: ScanMode,
   stats: MessageStats,
 ): string | null {
   if (mode === "admin" && stats.adminOk === 0) {

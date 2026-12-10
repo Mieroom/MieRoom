@@ -13,28 +13,35 @@ import { requestStats, scanStats, type RequestRecord } from "./recorder";
 import {
   loginProblem,
   messageStats,
+  type ScanMode,
   redactedJson,
   redactedText,
   secretsOf,
 } from "./redact";
 import { annotation } from "./summary";
 
+const MODES: readonly string[] = ["anonymous", "student", "teacher", "admin"];
 const [input, output, mode, cookieFile, requestFile, serverLog] =
   process.argv.slice(2);
 if (
   !input ||
   !output ||
-  (mode !== "admin" && mode !== "anonymous") ||
+  !MODES.includes(mode) ||
   !cookieFile ||
   !requestFile ||
   !serverLog
 ) {
   throw new Error(
-    "使い方: tsx scripts/zap/export.ts <入力> <出力> <admin|anonymous> <cookie> <中継の記録> <アプリのログ>",
+    "使い方: tsx scripts/zap/export.ts <入力> <出力> <anonymous|student|teacher|admin> <cookie> <中継の記録> <アプリのログ>",
   );
 }
 
-const secrets = secretsOf(readFileSync(cookieFile, "utf8"));
+// 伏せる値: ログインの印と、機器向けの入り口に付けた鍵 (検査用のダミーだが、記録には残さない)
+const gatewayKey = process.env.ZAP_GATEWAY_KEY;
+const secrets = [
+  ...secretsOf(readFileSync(cookieFile, "utf8")),
+  ...(gatewayKey ? [gatewayKey] : []),
+];
 const read = (name: string): unknown =>
   JSON.parse(readFileSync(join(input, name), "utf8"));
 
@@ -93,7 +100,7 @@ if (requests.serverErrors > 0) {
     `::warning::攻撃の中で、500 台の返答が ${requests.serverErrors} 件ありました`,
   );
 }
-const problem = loginProblem(mode, messages);
+const problem = loginProblem(mode as ScanMode, messages);
 if (problem) {
   console.log(`::error::${problem}`);
   process.exit(1);

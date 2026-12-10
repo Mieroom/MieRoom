@@ -30,6 +30,19 @@ jobs:
         matchType: req_header
         matchString: "Origin"
         replacementString: "http://localhost:3200"
+      # 機器向けの入り口 (/api/gateway/*) にだけ、検査用のダミーの鍵と ID を付ける。付けないと、鍵の確認
+      # (401) で止まって、中身の検証と書き込みまで攻撃が届かない。値はワークフローが環境変数で渡す
+      # (scripts/zap/gateway.ts)。ほかの入り口には送らない (url で絞る)。
+      - description: "gateway key"
+        url: "http://localhost:3200/api/gateway/.*"
+        matchType: req_header
+        matchString: "Authorization"
+        replacementString: "Bearer ${ZAP_GATEWAY_KEY}"
+      - description: "gateway id"
+        url: "http://localhost:3200/api/gateway/.*"
+        matchType: req_header
+        matchString: "X-Gateway-Id"
+        replacementString: "${ZAP_GATEWAY_ID}"
   # 画面のリンクをたどるだけでは見つからない、書き込みの入り口 (JSON の POST など) を教える。
   # 定義は、ワークフローが scripts/zap/openapi.ts で作って、このフォルダに置く。
   - type: openapi

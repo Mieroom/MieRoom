@@ -252,7 +252,7 @@ export const ENTRIES: Entry[] = [
       status: "detected",
       occurredAt: "2026-12-10T00:59:30.000Z",
     },
-    note: "中継の鍵(Authorization)がないと 401。鍵つきの検査は、まだ行わない(限界)",
+    note: "中継の鍵がないと 401。検査では、ダミーの鍵と ID を、この入り口にだけ付ける (.zap/active-plan.yaml)",
   },
   {
     url: "/api/gateway/device-sync",
@@ -265,7 +265,7 @@ export const ENTRIES: Entry[] = [
       ],
       present: [{ minor: 12, roomId: "304" }],
     },
-    note: "中継の鍵(Authorization)がないと 401。鍵つきの検査は、まだ行わない(限界)",
+    note: "中継の鍵がないと 401。検査では、ダミーの鍵と ID を、この入り口にだけ付ける (.zap/active-plan.yaml)",
   },
 ];
 

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { E2E_GATEWAY_KEY } from "@/e2e/support/env";
 import {
   loginProblem,
   messageStats,
@@ -138,6 +139,15 @@ describe("通信の記録の件数", () => {
       "重大",
     );
   });
+
+  it("学生・先生は、記録の状態では分けられないので、ここでは問題にしない(ワークフローが別に確かめる)", () => {
+    const stats = { total: 1, attacks: 0, paths: 1, adminOk: 0 };
+    for (const mode of ["student", "teacher"] as const) {
+      expect(loginProblem(mode, stats), mode).toBeNull();
+      // 権限のない画面も 200 で「権限がありません」を返すので、adminOk があっても問題にしない
+      expect(loginProblem(mode, { ...stats, adminOk: 5 }), mode).toBeNull();
+    }
+  });
 });
 
 describe("active scan の設定の安全", () => {
@@ -174,6 +184,79 @@ describe("active scan の設定の安全", () => {
     expect(upload).toContain("path: ${{ runner.temp }}/zap-out/\n");
     expect(upload).toContain("retention-days: 3\n");
     expect(workflow.match(/actions\/upload-artifact/g)).toHaveLength(1);
+  });
+
+  it("4 つの立場(ログインなし・学生・先生・管理者)を、別々のジョブで動かす", () => {
+    expect(workflow).toContain("mode: [anonymous, student, teacher, admin]");
+    expect(workflow).toContain("fail-fast: false");
+    // 保存の名前は立場ごと。上書きし合わない
+    expect(workflow).toContain("name: zap-active-records-${{ matrix.mode }}");
+    expect(workflow).toContain("timeout-minutes: 110");
+  });
+
+  it("ログインの印は、ログインなしの回では ZAP に渡さない。立場ごとの印を、準備で作る", () => {
+    const scan = workflow.slice(
+      workflow.indexOf("- name: active scan"),
+      workflow.indexOf("- name: 結果と記録"),
+    );
+    expect(scan).toContain('if [ "${{ matrix.mode }}" != anonymous ]; then');
+    expect(scan.indexOf("export ZAP_AUTH_HEADER_VALUE")).toBeGreaterThan(
+      scan.indexOf("!= anonymous ]; then"),
+    );
+    expect(workflow).toContain(
+      'scripts/zap/prepare.ts "$RUNNER_TEMP/cookie" "$role"',
+    );
+    // 学生・先生は、管理者の画面が開けないことを、検査の前に確かめる
+    expect(workflow).toContain("この画面を見る権限がありません");
+  });
+
+  it("機器向けの鍵は、/api/gateway の URL にだけ付ける。値は書かず、環境変数で渡す", () => {
+    const rules = plan.slice(
+      plan.indexOf("rules:"),
+      plan.indexOf("- type: openapi"),
+    );
+    for (const header of ["Authorization", "X-Gateway-Id"]) {
+      const at = rules.indexOf(`matchString: "${header}"`);
+      expect(at, header).toBeGreaterThan(0);
+      // その規則の url は、/api/gateway だけ
+      const rule = rules.slice(
+        rules.lastIndexOf("- description", at),
+        at + 120,
+      );
+      expect(rule, header).toContain(`url: "${ORIGIN}/api/gateway/.*"`);
+    }
+    expect(plan).toContain('replacementString: "Bearer ${ZAP_GATEWAY_KEY}"');
+    expect(plan).toContain('replacementString: "${ZAP_GATEWAY_ID}"');
+    // 鍵の値そのもの(e2e/support/env.ts)は、設定にもワークフローにも書かない
+    expect(plan).not.toContain(E2E_GATEWAY_KEY);
+    expect(workflow).not.toContain(E2E_GATEWAY_KEY);
+    // 鍵を付ける規則は、url で絞ったものだけ(url のない規則に Authorization はない)
+    expect(rules.match(/matchString: "Authorization"/g)).toHaveLength(1);
+  });
+
+  it("鍵は、保存する記録から伏せる(ログイン印と同じ仕組み)", () => {
+    const withKey = [...secrets, E2E_GATEWAY_KEY];
+    const har = {
+      entries: [
+        {
+          request: {
+            headers: [
+              { name: "Authorization", value: `Bearer ${E2E_GATEWAY_KEY}` },
+            ],
+            postData: { text: `{"key":"${E2E_GATEWAY_KEY}"}` },
+          },
+        },
+      ],
+    };
+    const text = redactedJson(har, withKey);
+    expect(text).not.toContain(E2E_GATEWAY_KEY);
+    expect(
+      redactedText(
+        `key=${E2E_GATEWAY_KEY}
+ok`,
+        withKey,
+      ),
+    ).not.toContain(E2E_GATEWAY_KEY);
   });
 
   it("ZAP の版は、ci.yml の baseline と同じ digest", () => {
