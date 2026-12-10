@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { E2E_GATEWAY_KEY } from "@/e2e/support/env";
+import { ZAP_MONITOR_PASSPHRASE } from "@/scripts/zap/dummy";
 import { adminPagesServed } from "@/scripts/zap/recorder";
 import {
   loginProblem,
@@ -310,6 +311,25 @@ describe("active scan の設定の安全", () => {
     expect(workflow).not.toContain(E2E_GATEWAY_KEY);
     // 鍵を付ける規則は、url で絞ったものだけ(url のない規則に Authorization はない)
     expect(rules.match(/matchString: "Authorization"/g)).toHaveLength(1);
+  });
+
+  it("モニターの画面 (合言葉つき) を、最初に開く URL として教える。合言葉は環境変数のダミー", () => {
+    expect(plan).toContain(
+      `url: "${ORIGIN}/monitor/\${ZAP_MONITOR_PASSPHRASE}"`,
+    );
+    // 値そのものは、設定にもワークフローにも書かない(準備が DB に登録し、環境変数で渡す)
+    expect(plan).not.toContain(ZAP_MONITOR_PASSPHRASE);
+    expect(workflow).not.toContain(ZAP_MONITOR_PASSPHRASE);
+    expect(workflow).toContain("-e ZAP_MONITOR_PASSPHRASE");
+  });
+
+  it("準備は、検査用のモニターを DB に登録する(ダミーの合言葉。有効)", () => {
+    const prepare = load("scripts/zap/prepare.ts");
+    expect(prepare).toContain(
+      "INSERT INTO monitors (id, name, passphrase, active)",
+    );
+    expect(prepare).toContain("ZAP_MONITOR_PASSPHRASE");
+    expect(prepare).toContain("true)");
   });
 
   it("鍵は、保存する記録から伏せる(ログイン印と同じ仕組み)", () => {

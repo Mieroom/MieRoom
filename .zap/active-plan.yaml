@@ -53,6 +53,9 @@ jobs:
   - type: spider
     parameters:
       context: ci
+      # モニターの画面 (合言葉つき。ログインなし)。リンクからは見つからないので、最初に開く URL として教える。
+      # 合言葉は、ワークフローが環境変数で渡すダミー (scripts/zap/gateway.ts。準備が DB に登録する)。
+      url: "http://localhost:3200/monitor/${ZAP_MONITOR_PASSPHRASE}"
       maxDuration: 5
       logoutAvoidance: true
   - type: passiveScan-wait

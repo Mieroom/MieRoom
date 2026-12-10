@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { ZAP_MONITOR_PASSPHRASE } from "@/scripts/zap/dummy";
 import { buildOpenApi, ENTRIES, EXCLUDED } from "@/scripts/zap/openapi";
 
 // ZAP の active scan に教える入り口の定義 (scripts/zap/openapi.ts)。
@@ -144,6 +145,18 @@ describe("OpenAPI の定義", () => {
       Object.keys(op("/admin/import/unlock").requestBody!.content),
     ).toEqual(["application/x-www-form-urlencoded"]);
     expect(op("/admin/export/download").requestBody).toBeUndefined();
+  });
+
+  it("モニターの入り口の例は、準備が登録する、検査用の合言葉(合ったときの返答にも攻撃を届かせる)", () => {
+    const monitor = spec.paths["/api/monitor/{passphrase}"].get as {
+      parameters: { name: string; schema: { example: string } }[];
+    };
+    expect(monitor.parameters).toEqual([
+      expect.objectContaining({
+        name: "passphrase",
+        schema: expect.objectContaining({ example: ZAP_MONITOR_PASSPHRASE }),
+      }),
+    ]);
   });
 
   it("秘密らしい値(鍵・cookie・トークン・接続文字列)を含まない", () => {

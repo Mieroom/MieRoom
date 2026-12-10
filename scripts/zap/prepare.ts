@@ -4,7 +4,10 @@
 //   npx tsx scripts/zap/prepare.ts <cookie を書くファイル> [student|teacher|admin]   (省略は admin)
 
 import { readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { withDb } from "../../e2e/support/db";
 import globalSetup from "../../e2e/support/global-setup";
+import { ZAP_MONITOR_PASSPHRASE } from "./dummy";
 
 async function main() {
   const [output, role = "admin"] = process.argv.slice(2);
@@ -17,6 +20,13 @@ async function main() {
     throw new Error("役割は student・teacher・admin のどれか");
   }
   await globalSetup();
+  // 検査用のモニター (合言葉は、ダミー)。合言葉が合ったときの返答にも、攻撃を届かせる。
+  await withDb((db) =>
+    db.query(
+      "INSERT INTO monitors (id, name, passphrase, active) VALUES ($1, $2, $3, true)",
+      [randomUUID(), "検査用", ZAP_MONITOR_PASSPHRASE],
+    ),
+  );
   const state = JSON.parse(readFileSync(`e2e/.auth/${role}.json`, "utf8")) as {
     cookies: { name: string; value: string }[];
   };

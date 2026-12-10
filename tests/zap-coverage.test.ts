@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entryCoverage } from "@/scripts/zap/coverage";
+import { entryCoverage, monitorValidAttacks } from "@/scripts/zap/coverage";
 import { ENTRIES } from "@/scripts/zap/openapi";
 import type { RequestRecord } from "@/scripts/zap/recorder";
 
@@ -124,5 +124,30 @@ describe("入り口ごとの、攻撃の到達", () => {
     );
     expect(all.missing).toEqual([]);
     expect(all.reached).toHaveLength(ENTRIES.length);
+  });
+});
+
+describe("モニターの合言葉が合ったときの入り口への攻撃", () => {
+  const PASS = "zapdummyzapdummyzapdummyzapdummy";
+  it("攻撃の印のある要求だけ、その合言葉の URL(クエリは問わない)で数える。200 は別に数える", () => {
+    const result = monitorValidAttacks(
+      [
+        record("GET", `/api/monitor/${PASS}`, "40012", 200),
+        record("GET", `/api/monitor/${PASS}?x=1`, "40018", 200),
+        record("GET", `/api/monitor/${PASS}`, "40012", 500),
+        // 数えない: 攻撃の印なし、違う合言葉、前や後ろに足した文字、別の方式の入り口
+        record("GET", `/api/monitor/${PASS}`, "", 200),
+        record("GET", "/api/monitor/other", "40012", 404),
+        record("GET", `/api/monitor/${PASS}/x`, "40012", 404),
+        record("GET", `/x/api/monitor/${PASS}`, "40012", 404),
+        record("GET", `/monitor/${PASS}`, "40012", 200),
+      ],
+      PASS,
+    );
+    expect(result).toEqual({ attacks: 3, ok: 2 });
+  });
+
+  it("記録が空なら 0 件", () => {
+    expect(monitorValidAttacks([], PASS)).toEqual({ attacks: 0, ok: 0 });
   });
 });

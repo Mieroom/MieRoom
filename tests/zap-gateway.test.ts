@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { E2E_GATEWAY_ID, E2E_GATEWAY_KEY } from "@/e2e/support/env";
+import { ZAP_MONITOR_PASSPHRASE } from "@/scripts/zap/dummy";
 
 // ZAP の検査の準備 (scripts/zap): 機器向けのダミーの鍵を環境変数に出す。ログインの印の役割を選ぶ。
 
@@ -23,7 +24,7 @@ describe("scripts/zap/gateway.ts", () => {
     const result = run("scripts/zap/gateway.ts", [file]);
     expect(result.status, result.stderr).toBe(0);
     expect(readFileSync(file, "utf8")).toBe(
-      `EXISTING=1\nZAP_GATEWAY_KEY=${E2E_GATEWAY_KEY}\nZAP_GATEWAY_ID=${E2E_GATEWAY_ID}\n`,
+      `EXISTING=1\nZAP_GATEWAY_KEY=${E2E_GATEWAY_KEY}\nZAP_GATEWAY_ID=${E2E_GATEWAY_ID}\nZAP_MONITOR_PASSPHRASE=${ZAP_MONITOR_PASSPHRASE}\n`,
     );
     expect(result.stdout).toContain(`::add-mask::${E2E_GATEWAY_KEY}`);
   });
@@ -32,6 +33,12 @@ describe("scripts/zap/gateway.ts", () => {
     const result = run("scripts/zap/gateway.ts", []);
     expect(result.status).not.toBe(0);
     expect(result.stdout).not.toContain(E2E_GATEWAY_KEY);
+  });
+
+  it("モニターの合言葉は、ダミーだと分かる値で、本物と同じ長さ(32 文字以上)", () => {
+    expect(ZAP_MONITOR_PASSPHRASE.length).toBeGreaterThanOrEqual(32);
+    expect(ZAP_MONITOR_PASSPHRASE).toMatch(/^[a-z]+$/);
+    expect(ZAP_MONITOR_PASSPHRASE).toContain("zapdummy");
   });
 
   it("鍵は、本物の長さの要件(32 文字以上)を満たす。アプリが受け付ける形", () => {

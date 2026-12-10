@@ -55,8 +55,8 @@ jobs:
       - run: npm ci
       - run: npx prisma db push --config prisma.integration.config.ts --accept-data-loss
       - run: npm run e2e:build
-      # 機器向けの入り口に付ける、検査用のダミーの鍵と ID (本物ではない)。環境変数に入れる。
-      - name: 機器向けの入り口に付ける、検査用のダミーの鍵を用意する
+      # 検査用のダミーの値 (本物ではない): 機器向けの入り口に付ける鍵と ID、モニターの合言葉。環境変数に入れる。
+      - name: 検査用のダミーの鍵と合言葉を用意する
         run: npx tsx scripts/zap/gateway.ts "$GITHUB_ENV"
       - name: データと、ログインの印を用意して、アプリを起動する
         run: |
@@ -111,7 +111,7 @@ jobs:
           code=0
           docker run --rm --network=host -v "$RUNNER_TEMP/zap:/zap/wrk:rw" \
             -e ZAP_AUTH_HEADER -e ZAP_AUTH_HEADER_VALUE -e ZAP_AUTH_HEADER_SITE \
-            -e ZAP_GATEWAY_KEY -e ZAP_GATEWAY_ID "$ZAP_IMAGE" \
+            -e ZAP_GATEWAY_KEY -e ZAP_GATEWAY_ID -e ZAP_MONITOR_PASSPHRASE "$ZAP_IMAGE" \
             zap.sh -cmd -silent -autorun /zap/wrk/plan.yaml || code=$?
           echo "ZAP の終了の値: $code"
           test "$code" = 0 || test "$code" = 2

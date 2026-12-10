@@ -9,6 +9,7 @@
 
 import { writeFileSync } from "node:fs";
 import { DIFFICULTY_IDS, MODE_IDS } from "../../lib/domain/mini-game";
+import { ZAP_MONITOR_PASSPHRASE } from "./dummy";
 
 const UUID = "00000000-0000-4000-8000-000000000001";
 const TARGET = "http://localhost:3200";
@@ -237,7 +238,7 @@ export const ENTRIES: Entry[] = [
     url: "/api/monitor/[passphrase]",
     method: "get",
     body: "none",
-    note: "合言葉つきの URL。合言葉は、検査用のダミーの値",
+    note: "合言葉つきの URL。例は、準備が DB に登録した、検査用のダミーの合言葉 (合ったときの返答にも攻撃が届く)",
   },
   {
     url: "/api/gateway/location-events",
@@ -317,7 +318,7 @@ function operationOf(entry: Entry): Record<string, unknown> {
       name,
       in: "path",
       required: true,
-      schema: { type: "string", example: "a".repeat(32) },
+      schema: { type: "string", example: ZAP_MONITOR_PASSPHRASE },
     });
   }
   for (const [name, example] of Object.entries(entry.query ?? {})) {

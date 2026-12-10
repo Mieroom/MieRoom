@@ -48,3 +48,21 @@ export function entryCoverage(
   }
   return { total: entries.length, reached, missing };
 }
+
+/**
+ * モニターの本物の(検査用の)合言葉の入り口に、攻撃が届いたか。合言葉が合ったときの返答 (200) の側に、
+ * 攻撃の印のついた要求が何件届いたか。合言葉が違うときの返答 (404) だけでは、データを返す側を攻撃していない。
+ */
+export function monitorValidAttacks(
+  records: readonly RequestRecord[],
+  passphrase: string,
+): { attacks: number; ok: number } {
+  const path = `/api/monitor/${passphrase}`;
+  const mine = records.filter(
+    (record) => record.rule !== "" && record.url.split("?")[0] === path,
+  );
+  return {
+    attacks: mine.length,
+    ok: mine.filter((record) => record.status === 200).length,
+  };
+}

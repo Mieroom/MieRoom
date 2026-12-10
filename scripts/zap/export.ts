@@ -7,7 +7,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { E2E_BASE_URL } from "../../e2e/support/env";
-import { entryCoverage } from "./coverage";
+import { entryCoverage, monitorValidAttacks } from "./coverage";
+import { ZAP_MONITOR_PASSPHRASE } from "./dummy";
 import { ENTRIES } from "./openapi";
 import {
   adminPagesServed,
@@ -62,6 +63,7 @@ const messages = messageStats(har, E2E_BASE_URL);
 const requests = requestStats(records);
 const scan = scanStats(report);
 const coverage = entryCoverage(records, ENTRIES);
+const monitor = monitorValidAttacks(records, ZAP_MONITOR_PASSPHRASE);
 const logErrors = log
   .split("\n")
   .filter((line) => /⨯|\berror\b/i.test(line)).length;
@@ -87,6 +89,7 @@ console.log(
     `ZAP の統計: 攻撃の要求 ${scan.sent} 件、飛ばした規則 ${scan.skipped.join(" ") || "なし"}`,
     `中継の記録: ${requests.total} 件 (うち攻撃の印つき ${requests.attacks} 件、規則 ${requests.rules} 種類、返答なし ${requests.failed} 件)`,
     `教えた入り口 ${coverage.total} 個のうち、攻撃が届いたもの ${coverage.reached.length} 個。届かなかったもの: ${coverage.missing.join("、") || "なし"}`,
+    `モニターの合言葉が合ったときの入り口への攻撃: ${monitor.attacks} 件 (うち 200 の返答 ${monitor.ok} 件)`,
     `500 台の返答: ${requests.serverErrors} 件、アプリのログの error の行: ${logErrors} 行`,
     ...requests.errorPaths,
     `ZAP の記録 (巡回と指摘になった要求だけ): ${messages.total} 件、パス ${messages.paths} 種類、管理者の画面の 200 は ${messages.adminOk} 件`,
@@ -98,6 +101,11 @@ if (requests.attacks === 0) {
 if (coverage.missing.length > 0) {
   console.log(
     `::warning::攻撃が届かなかった入り口が ${coverage.missing.length} 個あります: ${coverage.missing.join("、")}`,
+  );
+}
+if (monitor.attacks === 0) {
+  console.log(
+    "::warning::モニターの合言葉が合ったときの入り口に、攻撃が 1 件も届いていません",
   );
 }
 if (requests.serverErrors > 0) {
