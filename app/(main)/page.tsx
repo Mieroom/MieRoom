@@ -1,7 +1,9 @@
+import { cookies } from "next/headers";
 import { HomeView } from "@/components/screens/home-view";
 import { AutoRefresh } from "@/components/ui/auto-refresh";
 import { AUTO_REFRESH_MS } from "@/lib/domain/auto-refresh";
 import { nearestClosure } from "@/lib/domain/closures";
+import { MY_CLASS_COOKIE, pickMyClass } from "@/lib/domain/my-class";
 import {
   addDays,
   fiscalYearOfDate,
@@ -30,7 +32,16 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   const year = fiscalYearOfDate(today);
   const classes = await listClassesForYear(year);
   const requested = one(params.class);
-  const selected = classes.find((item) => item.id === requested) ?? null;
+  // 自分のクラス: URL の ?class= が先。なければ、cookie (ブラウザで選んだもの。検証してから使う)。
+  const fromCookie = pickMyClass(
+    (await cookies()).get(MY_CLASS_COOKIE)?.value,
+    classes,
+    year,
+  );
+  const selected =
+    classes.find((item) => item.id === requested) ??
+    classes.find((item) => item.id === fromCookie) ??
+    null;
   const [closures, lessons, todayDays, directory] = await Promise.all([
     listClosuresForClass(today, addDays(today, 366), selected?.id ?? null),
     selected

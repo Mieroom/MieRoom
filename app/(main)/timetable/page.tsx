@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import {
   TimetableView,
   type TimetableDisplay,
@@ -17,6 +18,7 @@ import {
   listActiveTeachers,
   listClassesForYear,
 } from "@/lib/server/queries/common";
+import { MY_CLASS_COOKIE, pickMyClass } from "@/lib/domain/my-class";
 import { loadTimetableDays } from "@/lib/server/queries/lessons";
 import { hasRole, requireUser } from "@/lib/server/session";
 import { one } from "@/lib/url";
@@ -57,9 +59,16 @@ export default async function TimetablePage({
   ]);
   const selectedTeacher =
     teachers.find((item) => item.id === one(params.teacher)) ?? null;
+  // 自分のクラス: URL の ?class= が先、なければ cookie (検証してから使う)、なければ先頭。
+  const fromCookie = pickMyClass(
+    (await cookies()).get(MY_CLASS_COOKIE)?.value,
+    classes,
+    fiscalYearOfDate(today),
+  );
   const selectedClass = selectedTeacher
     ? null
     : (classes.find((item) => item.id === one(params.class)) ??
+      classes.find((item) => item.id === fromCookie) ??
       classes[0] ??
       null);
   const days = await loadTimetableDays(datesOf(mode, date, weekStart), {

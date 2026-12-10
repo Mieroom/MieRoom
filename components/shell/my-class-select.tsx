@@ -3,10 +3,16 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 import { filterSelectClass } from "@/components/ui/form";
+import {
+  MY_CLASS_COOKIE,
+  MY_CLASS_COOKIE_MAX_AGE,
+  myClassCookieValue,
+} from "@/lib/domain/my-class";
 
 // 自分のクラス (外部設計書 R6-1): kept in this browser with the school year it was
-// chosen in, never on the server. The choice travels in the URL so the page can be
-// rendered on the server for that class.
+// chosen in. The choice travels in the URL, and is also written to a cookie (the class id
+// and the year only) so that the server can render the right class on the first load,
+// without showing the first class for a moment (2026-12-10).
 
 const STORAGE_KEY = "mieroom.myClass";
 
@@ -33,6 +39,13 @@ function readStored(): Stored | null {
   return null;
 }
 
+function writeCookie(value: Stored | null) {
+  const attributes = `Path=/; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+  document.cookie = value
+    ? `${MY_CLASS_COOKIE}=${myClassCookieValue(value.classId, value.fiscalYear)}; Max-Age=${MY_CLASS_COOKIE_MAX_AGE}; ${attributes}`
+    : `${MY_CLASS_COOKIE}=; Max-Age=0; ${attributes}`;
+}
+
 function writeStored(value: Stored | null) {
   try {
     if (value) localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
@@ -40,6 +53,7 @@ function writeStored(value: Stored | null) {
   } catch {
     // The choice still works for this visit through the URL.
   }
+  writeCookie(value);
 }
 
 export type ClassOption = { id: string; name: string };
@@ -61,20 +75,26 @@ export function MyClassSelect({
   const params = useSearchParams();
 
   useEffect(() => {
-    if (params.get("class") || params.get("teacher")) return;
     const stored = readStored();
+    // Keep the cookie the same as the stored choice (also for a choice made before the
+    // cookie existed). An out-of-date year is cleared below, only when it is used.
+    if (stored && stored.fiscalYear === todayFiscalYear) writeCookie(stored);
+    else if (!stored) writeCookie(null);
+    if (params.get("class") || params.get("teacher")) return;
     if (!stored) return;
     const next = new URLSearchParams(params);
     if (stored.fiscalYear !== todayFiscalYear) {
       writeStored(null);
       next.set("notice", "year-changed");
     } else if (classes.some((item) => item.id === stored.classId)) {
+      // The server already showed this class (it read the cookie): nothing to change.
+      if (selectedId === stored.classId) return;
       next.set("class", stored.classId);
     } else {
       return;
     }
     router.replace(`${pathname}?${next.toString()}`);
-  }, [classes, params, pathname, router, todayFiscalYear]);
+  }, [classes, params, pathname, router, selectedId, todayFiscalYear]);
 
   return (
     // One row at every width: full width on phones (the select takes the rest of the
