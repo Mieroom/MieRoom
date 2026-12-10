@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   Callout,
   EmptyState,
@@ -24,6 +25,13 @@ export type TeacherRow = {
   assignments: { className: string; subject: string; rooms: string[] }[];
 };
 
+/**
+ * 「名前で絞る」の検索欄を、画面に出すか。出さない (2026-12-10): 先生の名前を知らない人が多く、一覧から探す
+ * 使い方が中心なので。部品 (teacher-search.tsx) と、サーバー側の処理 (URL の ?q= で絞る、ミニゲームの合言葉で
+ * ゲームへ移る) は、残している。出さない間も、URL の ?q= は使える (アドレスを直接打つ)。
+ */
+const SHOW_NAME_FILTER = false;
+
 // S05 先生一覧
 export function TeachersView({
   teachers,
@@ -45,10 +53,30 @@ export function TeachersView({
           {MESSAGES.MW002}
         </Callout>
       )}
-      <FilterBar>
-        <TeacherSearch query={query} basePath={basePath} miniGame={miniGame} />
-      </FilterBar>
-      <div className="my-3 text-xs text-muted">{teachers.length}人を表示</div>
+      {SHOW_NAME_FILTER && (
+        <FilterBar>
+          <TeacherSearch
+            query={query}
+            basePath={basePath}
+            miniGame={miniGame}
+          />
+        </FilterBar>
+      )}
+      <div className="my-3 text-xs text-muted">
+        {teachers.length}人を表示
+        {/* 検索欄がないので、URL の ?q= で絞っているときは、やめるリンクを出す。 */}
+        {!SHOW_NAME_FILTER && query !== "" && (
+          <>
+            <span className="ml-1">(「{query}」で絞り込み中)</span>
+            <Link
+              href={basePath}
+              className="ml-2 font-semibold text-brand-dark underline"
+            >
+              絞り込みをやめる
+            </Link>
+          </>
+        )}
+      </div>
       {teachers.length === 0 ? (
         <EmptyState title="先生が見つかりません" />
       ) : (
