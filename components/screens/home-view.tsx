@@ -229,6 +229,10 @@ export function HomeView({
   todayTimetable: TimetableDay | null;
 }) {
   const next = lessons.kind === "ready" ? lessons.next : null;
+  const closureIsToday =
+    closure !== null &&
+    closure.startDate <= today &&
+    today <= (closure.endDate ?? closure.startDate);
   return (
     <>
       <h1 className="sr-only">ホーム</h1>
@@ -317,7 +321,14 @@ export function HomeView({
             </LinkButton>
           </div>
         </Card>
-        <Card className="p-6 lg:col-start-2 lg:row-start-2">
+        {/* 今日が期間に入っているときは、「いまの授業」と同じ色にする。 */}
+        <div
+          className={`rounded-card border p-6 shadow-card lg:col-start-2 lg:row-start-2 ${
+            closureIsToday
+              ? "border-[#cfd7ff] bg-[#f2f5ff]"
+              : "border-line bg-white"
+          }`}
+        >
           <h2 className="text-[17px] font-bold">休み・行事</h2>
           {closure === null ? (
             <p className="mt-2 text-xs text-muted">ありません</p>
@@ -332,7 +343,7 @@ export function HomeView({
               <Badge kind="warning">{closure.name}</Badge>
             </div>
           )}
-        </Card>
+        </div>
         <TodayTimetableCard
           className="lg:col-span-2 lg:row-start-3"
           today={today}

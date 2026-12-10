@@ -445,11 +445,17 @@ export function sampleFor(
             closure={
               one(params.closure) === "none"
                 ? null
-                : {
-                    startDate: addDays(today, 3),
-                    endDate: addDays(today, 4),
-                    name: "防災訓練",
-                  }
+                : one(params.closure) === "today"
+                  ? {
+                      startDate: today,
+                      endDate: addDays(today, 1),
+                      name: "防災訓練",
+                    }
+                  : {
+                      startDate: addDays(today, 3),
+                      endDate: addDays(today, 4),
+                      name: "防災訓練",
+                    }
             }
             minutes={minutes}
             todayTimetable={
