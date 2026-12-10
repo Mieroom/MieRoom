@@ -24,6 +24,11 @@ function datesOf(mode: TimetableMode, date: string): string[] {
   return mode === "day" ? [date] : monthDates(monthOf(date));
 }
 
+// 授業の変更 (S14、機能 F27) は、まだ作っていない (外部設計書 14-11 #12。優先度は 14-20 #1 で下がった)。
+// 「変更」ボタンは、押すと存在しないページ (404) に行くので、作るまで出さない (2026-12-10)。
+// S14 を作ったら true にする。
+const LESSON_CHANGE_READY = false;
+
 // S03 時間割
 export default async function TimetablePage({
   searchParams,
@@ -72,7 +77,7 @@ export default async function TimetablePage({
       todayFiscalYear={fiscalYearOfDate(today)}
       teachers={teachers}
       selectedTeacherId={selectedTeacher?.id ?? null}
-      canChange={hasRole(user, "teacher")}
+      canChange={LESSON_CHANGE_READY && hasRole(user, "teacher")}
     />
   );
 }
