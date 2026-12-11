@@ -29,6 +29,18 @@ export type HomeLessons =
   | { kind: "undecided" }
   | { kind: "ready"; current: LessonView | null; next: LessonView | null };
 
+/*
+ * Tall screens (lg and up): the cards' vertical padding and the gap between them grow in
+ * three steps, so the page does not leave a band of white under the last card. Heights
+ * are written as non-overlapping ranges (Tailwind orders arbitrary media variants by
+ * their text, so overlapping steps would override each other).
+ */
+// Whole class names, not built from pieces: Tailwind only finds literal strings.
+const CARD_PAD =
+  "lg:[@media_screen_and_(min-height:830px)_and_(max-height:899px)]:py-8 lg:[@media_screen_and_(min-height:900px)_and_(max-height:949px)]:py-10 lg:[@media_screen_and_(min-height:950px)]:py-11";
+const GRID_GAP =
+  "lg:[@media_screen_and_(min-height:830px)_and_(max-height:899px)]:gap-y-6 lg:[@media_screen_and_(min-height:900px)_and_(max-height:949px)]:gap-y-8 lg:[@media_screen_and_(min-height:950px)]:gap-y-9";
+
 /** The large card: the lesson running now, with its room shown big. */
 function CurrentLessonCard({
   className = "",
@@ -45,7 +57,7 @@ function CurrentLessonCard({
   // Card's bg-white and border color would depend on the CSS order).
   return (
     <div
-      className={`rounded-card border border-[#cfd7ff] bg-[#f2f5ff] p-6 shadow-card ${className}`}
+      className={`rounded-card border border-[#cfd7ff] bg-[#f2f5ff] p-6 shadow-card ${CARD_PAD} ${className}`}
     >
       <CardLabel icon="calendar">いまの授業</CardLabel>
       {!selected ? (
@@ -102,7 +114,7 @@ function TodayTimetableCard({
   day: TimetableDay | null;
 }) {
   return (
-    <Card className={`p-6 ${className}`}>
+    <Card className={`p-6 ${CARD_PAD} ${className}`}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-[17px] font-bold">今日の時間割</h2>
         <span className="text-xs text-muted">{formatLongDate(today)}</span>
@@ -259,13 +271,15 @@ export function HomeView({
           (いま, 次, 先生の位置, 休み・行事, 今日の時間割 — also the reading order). From lg
           the cards are placed in three rows: いま | 先生の位置, then 次 | 休み・行事, then
           今日の時間割 across both columns. */}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
+      <div
+        className={`grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)] ${GRID_GAP}`}
+      >
         <CurrentLessonCard
           className="lg:col-start-1 lg:row-start-1"
           selected={selectedClassId !== null}
           lessons={lessons}
         />
-        <Card className="p-6 lg:col-start-1 lg:row-start-2">
+        <Card className={`p-6 ${CARD_PAD} lg:col-start-1 lg:row-start-2`}>
           <h2 className="text-[17px] font-bold">次の授業</h2>
           {!selectedClassId ? (
             <p className="mt-2 text-xs text-muted">{MESSAGES.MI001}</p>
@@ -294,7 +308,9 @@ export function HomeView({
             </p>
           )}
         </Card>
-        <Card className="flex flex-col p-6 lg:col-start-2 lg:row-start-1">
+        <Card
+          className={`flex flex-col p-6 ${CARD_PAD} lg:col-start-2 lg:row-start-1`}
+        >
           <CardLabel icon="pin">先生の位置</CardLabel>
           <h2 className="mt-2 text-[17px] font-bold">先生は、どこにいる?</h2>
           <HomePinnedTeachers teachers={teachers} />
@@ -308,7 +324,7 @@ export function HomeView({
         </Card>
         {/* 今日が期間に入っているときは、「いまの授業」と同じ色にする。 */}
         <div
-          className={`rounded-card border p-6 shadow-card lg:col-start-2 lg:row-start-2 ${
+          className={`rounded-card border p-6 shadow-card ${CARD_PAD} lg:col-start-2 lg:row-start-2 ${
             closureIsToday
               ? "border-[#cfd7ff] bg-[#f2f5ff]"
               : "border-line bg-white"
