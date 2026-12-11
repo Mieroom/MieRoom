@@ -6,6 +6,7 @@ import {
   type ApplicationIssue,
 } from "@/lib/domain/reservation-core";
 import {
+  ISSUE_FIELD,
   overlapMessage,
   overlappingEntries,
   parseApplyBatch,
@@ -43,18 +44,8 @@ export type IssueView = {
   message: string;
 };
 
-export const FIELD: Record<ApplicationIssue["code"], IssueView["field"]> = {
-  ME101: "date",
-  ME102: "date",
-  ME103: "date",
-  ME104: "slots",
-  ME105: "slots",
-  ME106: "slots",
-  ME107: "purpose",
-  ME108: "note",
-  ME109: "room",
-  ME111: "note",
-};
+export const FIELD: Record<ApplicationIssue["code"], IssueView["field"]> =
+  ISSUE_FIELD as Record<ApplicationIssue["code"], IssueView["field"]>;
 
 export type ApplyResult =
   | { kind: "created"; id: string; ids: string[] }

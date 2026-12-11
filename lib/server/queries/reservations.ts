@@ -7,6 +7,7 @@ import {
   orderMine,
   reservationEndAt,
   slotRangeText,
+  slotStatuses,
   type BlockRange,
   type SlotReservation,
   type StoredReservationStatus,
@@ -18,6 +19,8 @@ import {
   textToDateColumn,
 } from "@/lib/domain/school-date";
 import { applicantText } from "@/lib/domain/reservation-text";
+import type { SlotStatus } from "@/lib/domain/room-status";
+import { lessonSlotsByRoom } from "@/lib/domain/timetable-read";
 import { getDb } from "../db";
 
 // What the screens read out of 予約 and 使用止め (E14〜E16). Callers have checked who is signed in.
@@ -171,3 +174,92 @@ export async function listMyReservations(
 /** Is the reservation over (its last slot has ended)? For the lists. */
 export const isOver = (date: string, slots: readonly SlotNo[], now: Date) =>
   reservationEndAt(date, slots) <= now;
+
+/**
+ * S06・S12: 1 つの教室の、日付ごとの枠の状態(授業・使用止め・承認待ち・承認済み)。まとめて申請する画面が、
+ * 日付を変えても読み込み直さないように、今日から 30 日先までを、範囲で 3 回の問い合わせでまとめて読む。
+ * 1 日ずつ読む loadDayOverlays と、同じ決まり(R4-1)。
+ */
+export async function loadRoomWindow(
+  roomId: string,
+  dates: readonly string[],
+  now: Date,
+): Promise<Record<string, Record<SlotNo, SlotStatus>>> {
+  if (dates.length === 0) return {};
+  const first = dates[0];
+  const last = dates[dates.length - 1];
+  const db = getDb();
+  const [lessons, reservations, blocks] = await Promise.all([
+    db.lesson.findMany({
+      where: {
+        roomId,
+        date: {
+          gte: textToDateColumn(first),
+          lte: textToDateColumn(last),
+        },
+      },
+      select: {
+        date: true,
+        roomId: true,
+        startMinutes: true,
+        endMinutes: true,
+        cancelled: true,
+        class: { select: { name: true } },
+      },
+    }),
+    db.reservation.findMany({
+      where: {
+        roomId,
+        status: { in: ["PENDING", "APPROVED"] },
+        date: {
+          gte: textToDateColumn(first),
+          lte: textToDateColumn(last),
+        },
+      },
+      select: { date: true, status: true, slots: { select: { slot: true } } },
+    }),
+    db.roomBlock.findMany({
+      where: {
+        roomId,
+        startDate: { lte: textToDateColumn(last) },
+        endDate: { gte: textToDateColumn(first) },
+      },
+      select: {
+        startDate: true,
+        startPeriod: true,
+        endDate: true,
+        endPeriod: true,
+      },
+    }),
+  ]);
+  const ranges: BlockRange[] = blocks.map((block) => ({
+    startDate: dateColumnToText(block.startDate),
+    startPeriod: block.startPeriod as PeriodNo,
+    endDate: dateColumnToText(block.endDate),
+    endPeriod: block.endPeriod as PeriodNo,
+  }));
+  const result: Record<string, Record<SlotNo, SlotStatus>> = {};
+  for (const date of dates) {
+    const lessonSlots = lessonSlotsByRoom(
+      lessons
+        .filter((lesson) => dateColumnToText(lesson.date) === date)
+        .map(({ class: owner, ...lesson }) => ({
+          ...lesson,
+          className: owner.name,
+        })),
+    ).get(roomId);
+    result[date] = slotStatuses({
+      lessonSlots,
+      blockedPeriods: blockedPeriodsOn(ranges, date),
+      reservations: reservations
+        .filter((row) => dateColumnToText(row.date) === date)
+        .map((row) => ({
+          status: toStored(row.status),
+          date,
+          slots: toSlots(row.slots),
+        })),
+      now,
+    });
+  }
+  return result;
+}

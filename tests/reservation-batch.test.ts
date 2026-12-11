@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_RESERVATION_ENTRIES,
+  canAddToList,
+  currentEntry,
+  entriesToSend,
+  removeEntry,
+  submitButtonLabel,
   overlapMessage,
   overlappingEntries,
   parseApplyBatch,
@@ -208,5 +213,88 @@ describe("文面", () => {
     expect(withEntryPrefix("x", 0, 2, "2027-01-04", "2026-12-30")).toBe(
       "1件目(2027/1/4(月)): x",
     );
+  });
+});
+
+describe("入力中の予約(一覧と、入力欄)", () => {
+  const e = (date: string, ...slots: number[]): BatchEntry => ({
+    date,
+    slots: slots as BatchEntry["slots"],
+    purpose: "自習",
+    note: "",
+  });
+
+  it("入力欄の内容: 枠を 1 つも選んでいなければ「空」(null)。枠は小さい順・重ならない。用途・備考は空白を取る", () => {
+    expect(
+      currentEntry({
+        date: "2026-12-14",
+        slots: [],
+        purpose: "就活",
+        note: "",
+      }),
+    ).toBeNull();
+    expect(
+      currentEntry({
+        date: "2026-12-14",
+        slots: new Set([4, 2, 3]),
+        purpose: " 就活 ",
+        note: " 面接 ",
+      }),
+    ).toEqual({
+      date: "2026-12-14",
+      slots: [2, 3, 4],
+      purpose: "就活",
+      note: "面接",
+    });
+    expect(
+      currentEntry({
+        date: "2026-12-14",
+        slots: [1, 1, 1],
+        purpose: "",
+        note: "",
+      })?.slots,
+    ).toEqual([1]);
+  });
+
+  it("送る件: 一覧の並びのあとに、入力欄の内容(あれば)。入力欄が空なら、一覧だけ", () => {
+    const list = [e("2026-12-10", 1), e("2026-12-12", 4)];
+    const now = e("2026-12-15", 2, 4);
+    expect(entriesToSend(list, now)).toEqual([...list, now]);
+    expect(entriesToSend(list, null)).toEqual(list);
+    expect(entriesToSend([], now)).toEqual([now]);
+    expect(entriesToSend([], null)).toEqual([]);
+    // 元の一覧は変えない
+    const copy = entriesToSend(list, null);
+    copy.pop();
+    expect(list).toHaveLength(2);
+  });
+
+  it("「次の予約へ」を押せるのは、入力欄に内容があり、一覧が上限(10 件)に達していないとき", () => {
+    const now = e("2026-12-15", 2);
+    expect(canAddToList(0, now)).toBe(true);
+    expect(canAddToList(9, now)).toBe(true);
+    expect(canAddToList(10, now)).toBe(false);
+    expect(canAddToList(0, null)).toBe(false);
+    expect(canAddToList(MAX_RESERVATION_ENTRIES - 1, now)).toBe(true);
+  });
+
+  it("× で 1 件消す: 指した番号だけ。範囲外は何も消さない。元の一覧は変えない", () => {
+    const list = [e("2026-12-10", 1), e("2026-12-11", 2), e("2026-12-12", 3)];
+    expect(removeEntry(list, 1).map((x) => x.date)).toEqual([
+      "2026-12-10",
+      "2026-12-12",
+    ]);
+    expect(removeEntry(list, 0)).toHaveLength(2);
+    expect(removeEntry(list, 2)).toHaveLength(2);
+    expect(removeEntry(list, 3)).toHaveLength(3);
+    expect(removeEntry(list, -1)).toHaveLength(3);
+    expect(list).toHaveLength(3);
+  });
+
+  it("「申請する」の文字: 2 件以上のときだけ、件数を付ける", () => {
+    expect(submitButtonLabel("申請する", 0)).toBe("申請する");
+    expect(submitButtonLabel("申請する", 1)).toBe("申請する");
+    expect(submitButtonLabel("申請する", 2)).toBe("申請する(2件)");
+    expect(submitButtonLabel("保存する", 10)).toBe("保存する(10件)");
   });
 });

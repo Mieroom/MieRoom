@@ -604,23 +604,37 @@ export function sampleFor(
       const date = isSchoolDate(requestedDate)
         ? requestedDate
         : addDays(today, 7);
+      const sampleRoom =
+        ROOMS.find((item) => item.id === one(params.room)) ??
+        ROOMS.find((item) => item.id === "201")!;
+      // 今日から 30 日先まで、日付ごとの枠の状態(見本は、どの日も同じ。1 日おきに 2限前半を仮予約あり)
+      const windowStatuses = Object.fromEntries(
+        Array.from({ length: 31 }, (_, i) => addDays(today, i)).map(
+          (day, i) => [
+            day,
+            i % 2 === 1
+              ? { ...sampleRoom.slots, 3: { kind: "pending" as const } }
+              : sampleRoom.slots,
+          ],
+        ),
+      );
       return {
         menuId: "s04", // 予約の申請と代理入力は、メニューの「教室を予約」の中
         element: (
           <ReservationFormView
             mode={screen === "s06" ? "apply" : "proxy"}
             rooms={ROOMS}
-            roomId={
-              ROOMS.find((item) => item.id === one(params.room))?.id ?? "201"
-            }
+            roomId={sampleRoom.id}
             date={date}
             today={today}
+            nowIso={now.toISOString()}
+            closures={[]}
+            windowStatuses={windowStatuses}
             slotNos={
               parseSlotNos(params.slot).length > 0
                 ? parseSlotNos(params.slot)
                 : [3]
             }
-            check={checkApplicationDate(date, now, [])}
             basePath={base}
             applicantName="山田 太郎"
           />

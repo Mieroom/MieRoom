@@ -138,3 +138,69 @@ export function withEntryPrefix(
 
 export const overlapMessage = (a: number, b: number) =>
   MESSAGES.ME112(a + 1, b + 1);
+
+/** 画面の、どの項目の下に出すか(申請の確認 R4-5 の ME コード → 項目)。サーバーとブラウザの両方で使う。 */
+export type IssueField =
+  "room" | "date" | "slots" | "purpose" | "note" | "requester" | "general";
+
+export const ISSUE_FIELD: Record<string, IssueField> = {
+  ME101: "date",
+  ME102: "date",
+  ME103: "date",
+  ME104: "slots",
+  ME105: "slots",
+  ME106: "slots",
+  ME107: "purpose",
+  ME108: "note",
+  ME109: "room",
+  ME111: "note",
+  ME112: "slots",
+};
+
+// ---------------------------------------------------------------- 入力中の予約(一覧と、入力欄)
+
+/** いまの入力欄の内容。枠を 1 つも選んでいなければ「空」(null)。枠は小さい順、用途・備考は前後の空白を取る。 */
+export function currentEntry(input: {
+  date: string;
+  slots: Iterable<number>;
+  purpose: string;
+  note: string;
+}): BatchEntry | null {
+  const slots = [...new Set(input.slots)].sort((a, b) => a - b) as SlotNo[];
+  if (slots.length === 0) return null;
+  return {
+    date: input.date,
+    slots,
+    purpose: input.purpose.trim(),
+    note: input.note.trim(),
+  };
+}
+
+/** 送る件: 追加した予約(一覧)の並びのあとに、入力欄の内容(あれば)。 */
+export function entriesToSend(
+  staged: readonly BatchEntry[],
+  current: BatchEntry | null,
+): BatchEntry[] {
+  return current ? [...staged, current] : [...staged];
+}
+
+/** 「次の予約へ」を押せるか: 入力欄に内容があり、一覧が上限に達していない。 */
+export function canAddToList(
+  stagedCount: number,
+  current: BatchEntry | null,
+): boolean {
+  return current !== null && stagedCount < MAX_RESERVATION_ENTRIES;
+}
+
+/** 一覧から、1 件消す(範囲外の番号なら、何も消さない)。元の配列は変えない。 */
+export function removeEntry(
+  staged: readonly BatchEntry[],
+  index: number,
+): BatchEntry[] {
+  return staged.filter((_, i) => i !== index);
+}
+
+/** 「申請する」の文字: 2 件以上のときだけ、件数を付ける。 */
+export function submitButtonLabel(label: string, total: number): string {
+  return total > 1 ? `${label}(${total}件)` : label;
+}
