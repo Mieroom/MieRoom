@@ -1,5 +1,5 @@
 import "server-only";
-import { parseSlotNos, SLOTS } from "@/lib/domain/periods";
+import { parseSlotNos } from "@/lib/domain/periods";
 import {
   APPLICATION_WINDOW_DAYS,
   firstApplicableDate,
@@ -10,7 +10,6 @@ import { statusesOf } from "@/lib/domain/room-window";
 import { addDays, isSchoolDate, schoolToday } from "@/lib/domain/school-date";
 import { listSchoolClosures, loadRoomList } from "@/lib/server/queries/common";
 import { loadRoomsWindow } from "@/lib/server/queries/reservations";
-import { loadApprovalFacts } from "@/lib/server/queries/review";
 import { getCurrentUser } from "@/lib/server/session";
 import { one } from "@/lib/url";
 import { ReservationFormView } from "./reservation-form-view";
@@ -60,42 +59,6 @@ export async function ReservationFormPage({
     },
   );
 
-  // MW203 (S12 only): for each room, date and slot, the homeroom classes that have a lesson without a room.
-  // ホームルーム教室だけ。「ある」ものだけを持つ。
-  let homeroomNotes:
-    Record<string, Record<string, Record<number, string[]>>> | undefined;
-  if (mode === "proxy") {
-    const homerooms = rooms.filter((room) => room.kind === "HOMEROOM");
-    const facts = await loadApprovalFacts(
-      homerooms.flatMap((room) =>
-        dates.flatMap((day) =>
-          SLOTS.map((slot) => ({
-            key: `${room.id}|${day}|${slot.no}`,
-            roomId: room.id,
-            date: day,
-            slots: [slot.no],
-          })),
-        ),
-      ),
-      now,
-    );
-    homeroomNotes = {};
-    for (const room of homerooms) {
-      const days: Record<string, Record<number, string[]>> = {};
-      for (const day of dates) {
-        const bySlot: Record<number, string[]> = {};
-        for (const slot of SLOTS) {
-          const classes =
-            facts.get(`${room.id}|${day}|${slot.no}`)
-              ?.homeroomClassesWithUndecidedLesson ?? [];
-          if (classes.length > 0) bySlot[slot.no] = classes;
-        }
-        if (Object.keys(bySlot).length > 0) days[day] = bySlot;
-      }
-      if (Object.keys(days).length > 0) homeroomNotes[room.id] = days;
-    }
-  }
-
   // 入力欄の最初: ?e= があれば、その最初の件。なければ、?room・?date・?slot(古い形の入口)。
   const first = queue[0];
   return (
@@ -112,7 +75,6 @@ export async function ReservationFormPage({
       queue={queue.slice(1)}
       droppedSlots={dropped}
       basePath={basePath}
-      homeroomNotes={homeroomNotes}
       applicantName={user?.name}
     />
   );

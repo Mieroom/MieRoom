@@ -20,7 +20,6 @@ export function ReservationFormView({
   queue = [],
   droppedSlots = 0,
   basePath,
-  homeroomNotes,
   applicantName,
 }: {
   mode: "apply" | "proxy";
@@ -39,8 +38,6 @@ export function ReservationFormView({
   /** S04 で選んだ枠のうち、いまは選べなくなって外した数 */
   droppedSlots?: number;
   basePath: string;
-  /** S12 only: 教室ごと、日付ごと、枠ごとに、MW203 の元のクラス */
-  homeroomNotes?: Record<string, Record<string, Record<number, string[]>>>;
   /** S06: the signed-in person's name, shown in the read-only 申請者 box */
   applicantName?: string;
 }) {
@@ -72,7 +69,6 @@ export function ReservationFormView({
         droppedSlots={droppedSlots}
         submitLabel={mode === "apply" ? "申請する" : "保存する"}
         applicantLabel={applicantName ?? "ログイン中の人"}
-        homeroomNotes={homeroomNotes}
       />
     </div>
   );

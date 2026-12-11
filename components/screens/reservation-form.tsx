@@ -142,7 +142,6 @@ export function ReservationForm({
   droppedSlots,
   submitLabel,
   applicantLabel,
-  homeroomNotes,
 }: {
   mode: "apply" | "proxy";
   endpoint: string;
@@ -164,8 +163,6 @@ export function ReservationForm({
   droppedSlots: number;
   submitLabel: string;
   applicantLabel: string;
-  /** S12 only: 教室ごと、日付ごと、枠ごとに、MW203 の元のクラス */
-  homeroomNotes?: Record<string, Record<string, Record<number, string[]>>>;
 }) {
   const router = useRouter();
   const now = useMemo(() => new Date(nowIso), [nowIso]);
@@ -212,13 +209,6 @@ export function ReservationForm({
     issues.find((issue) => issue.field === field && issue.entry === undefined)
       ?.message;
   const kinds = new Set([...chosen].map((n) => statuses?.[n as SlotNo]?.kind));
-  // MW203 (S12 only): the homeroom classes that have a lesson without a room at that time.
-  const homeroomClasses = [
-    ...new Set(
-      [...chosen].flatMap((n) => homeroomNotes?.[roomId]?.[date]?.[n] ?? []),
-    ),
-  ];
-
   /** いまの入力欄の内容(枠を選んでいなければ、入力欄は「空」)。 */
   const current = pendingEntry(staged, {
     roomId,
@@ -296,7 +286,7 @@ export function ReservationForm({
     setIssues([]);
   };
 
-  /** 「次の予約へ」: いまの内容を確かめて、一覧に足し、用途と備考を空にする(教室・日付・枠は残す)。 */
+  /** 「次の予約へ」: いまの内容を確かめて、一覧に足す。S04 の次の件があればそれを出し、なければ枠と用途・備考を空にする(教室・日付は残す)。 */
   const addToList = () => {
     if (busy || current === null || !canAddToList(staged.length, current)) {
       return;
@@ -313,11 +303,14 @@ export function ReservationForm({
     setStaged([...staged, current]);
     setPurpose("");
     setNote("");
-    // S04 で選んだ件が残っていれば、次の件を入力欄に出す(なければ、教室・日付・枠は、そのまま残る)。
+    // S04 で選んだ件が残っていれば、次の件を入力欄に出す(チェックした枠のまま)。
+    // なければ(手で足す新しい予約)、枠のチェックは外す(教室と日付は残す)。
     const [next, ...rest] = queue;
     if (next) {
       setQueue(rest);
       moveTo(next.roomId, next.date, next.slots);
+    } else {
+      setChosen(new Set());
     }
   };
 
@@ -512,11 +505,6 @@ export function ReservationForm({
             {kinds.has("reserved") && (
               <Callout kind="warning" className="mt-3">
                 {mode === "apply" ? MESSAGES.MW102 : MESSAGES.MW202}
-              </Callout>
-            )}
-            {mode === "proxy" && homeroomClasses.length > 0 && (
-              <Callout kind="warning" className="mt-3">
-                {MESSAGES.MW203(homeroomClasses.join("、"))}
               </Callout>
             )}
           </fieldset>
