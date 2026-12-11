@@ -1,8 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { SlotNo } from "@/lib/domain/periods";
-import { ALL_FREE, type SlotStatus } from "@/lib/domain/room-status";
+import type { SlotStatus } from "@/lib/domain/room-status";
 
 // 予約の入力 (S06・S12) の、最初の表示 (2026-12-10)。「次の予約へ」「申請する」と、一覧(最初は出ない)。
 // 操作(追加・×・まとめて送る)は、ブラウザで確かめた。ここでは、最初の形と、総合テストが頼る名前を守る。
@@ -14,8 +13,6 @@ import { ReservationForm } from "@/components/screens/reservation-form";
 const TODAY = "2026-12-11";
 const DATE = "2026-12-14";
 const lesson: SlotStatus = { kind: "lesson", className: "医療情報1年" };
-const statuses = (over: Partial<Record<SlotNo, SlotStatus>>) =>
-  ({ ...ALL_FREE, ...over }) as Record<SlotNo, SlotStatus>;
 
 const render = (over: Record<string, unknown> = {}) =>
   renderToStaticMarkup(
@@ -33,8 +30,10 @@ const render = (over: Record<string, unknown> = {}) =>
       today: TODAY,
       nowIso: "2026-12-11T00:00:00Z",
       closures: [],
-      windowStatuses: { [DATE]: statuses({ 3: lesson, 4: lesson }) },
+      windows: { r1: { [DATE]: { 3: lesson, 4: lesson } }, r2: {} },
       slotNos: [],
+      initialQueue: [],
+      droppedSlots: 0,
       submitLabel: "申請する",
       applicantLabel: "山田 太郎",
       ...over,
@@ -89,7 +88,7 @@ describe("ReservationForm の最初の表示", () => {
   });
 
   it("教室が未選択のときは、枠の代わりに案内。「申請する」は押せない(disabled)", () => {
-    const html = render({ roomId: null, windowStatuses: null });
+    const html = render({ roomId: null, windows: null });
     expect(html).toContain("先に教室を選ぶと、枠の状態が出ます。");
     expect(html.match(/name="slots"/g)).toBeNull();
     expect(html).toMatch(
@@ -113,5 +112,52 @@ describe("ReservationForm の最初の表示", () => {
     expect(render()).toContain("締め切り: 12/11(金) 12:00 / 30日先まで");
     const past = render({ initialDate: "2026-12-10" });
     expect(past).toContain("過ぎた枠は申請できません。");
+  });
+});
+
+describe("ReservationForm: S04 で選んだ予約(複数の教室・日付。2026-12-11)", () => {
+  const queue = [
+    { roomId: "r2", date: "2026-12-16", slots: [3, 4] as never },
+    { roomId: "r1", date: "2026-12-17", slots: [1] as never },
+  ];
+
+  it("あとの件は「これから入力する予約」に、教室名・日付・枠つきで出る。申請は押せない(全部入力するまで)", () => {
+    const html = render({ initialQueue: queue });
+    expect(html).toContain("これから入力する予約(2件)");
+    expect(html).toContain("301 12/16(水)");
+    expect(html).toContain("201 12/17(木)");
+    expect(html).toMatch(
+      /<button[^>]*disabled[^>]*type="submit"|<button[^>]*type="submit"[^>]*disabled/,
+    );
+    expect(html).toContain("あと2件あります");
+    // 件数は、まだ入力していない件も数える(入力欄の 1 件目は、枠が選ばれていれば数える)
+    expect(html).toContain("申請する(2件)");
+  });
+
+  it("あとの件がなければ、その欄も案内も出ない", () => {
+    const html = render({ slotNos: [1] });
+    expect(html).not.toContain("これから入力する予約");
+    expect(html).not.toContain("あと");
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*type="submit"/);
+  });
+
+  it("外した枠があれば、その数を知らせる。なければ出ない", () => {
+    expect(render({ droppedSlots: 2 })).toContain("いまは選べない枠");
+    expect(render({ droppedSlots: 2 })).toContain("2つあったので、外しました");
+    expect(render()).not.toContain("いまは選べない枠");
+  });
+
+  it("教室の欄は、押せる(追加した予約があるときに押せることは、ブラウザで確かめる)", () => {
+    const html = render();
+    const select = html.match(/<select[^>]*name="room"[^>]*>/)?.[0] ?? "";
+    expect(select).not.toMatch(/\sdisabled(=|\s|>)/);
+  });
+
+  it("教室ごとに枠の状態が違う(別の教室は、授業の枠がなければ、全部選べる)", () => {
+    const html = render({ roomId: "r2", windows: { r1: {}, r2: {} } });
+    const boxes = [...html.matchAll(/<input[^>]*name="slots"[^>]*>/g)].map(
+      (m) => m[0],
+    );
+    expect(boxes.filter((b) => b.includes("disabled"))).toHaveLength(0);
   });
 });

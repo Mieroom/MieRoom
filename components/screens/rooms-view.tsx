@@ -103,8 +103,8 @@ export function RoomsView({
         {canApply && (
           <p className="mt-1">
             {canProxy
-              ? "予約したい「空き」の枠にチェックを入れて、教室名の下の「予約」を押すと、その枠で予約を入力できます(代理入力)。"
-              : "予約したい「空き」の枠にチェックを入れて、教室名の下の「予約」を押すと、その枠で予約を申請できます。"}
+              ? "予約したい「空き」の枠にチェックを入れて、「予約へ」を押すと、選んだ枠で予約を入力できます(代理入力)。日付や教室を変えて、続けて選べます。"
+              : "予約したい「空き」の枠にチェックを入れて、「予約へ」を押すと、選んだ枠で予約を申請できます。日付や教室を変えて、続けて選べます。"}
           </p>
         )}
       </div>
@@ -112,11 +112,11 @@ export function RoomsView({
       {rooms.length === 0 ? (
         <EmptyState title="表示できる教室がありません" />
       ) : (
-        // 日付ごとに、チェックをやり直す (key)。
+        // チェックは、日付を変えても、教室が違っても残る(ブラウザのタブの中)。
         <RoomsTable
-          key={date}
           rooms={rooms}
           date={date}
+          today={today}
           canApply={canApply}
           canProxy={canProxy}
         />

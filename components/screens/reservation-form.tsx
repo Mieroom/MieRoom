@@ -26,6 +26,7 @@ import {
   overlappingEntries,
   removeEntry,
   submitButtonLabel,
+  withEntryPrefix,
   type BatchEntry,
   type IssueField,
 } from "@/lib/domain/reservation-batch";
@@ -41,14 +42,12 @@ import {
   type SchoolClosure,
 } from "@/lib/domain/reservation-rules";
 import { applicationMessage } from "@/lib/domain/reservation-text";
-import {
-  ALL_FREE,
-  initialSlots,
-  isSelectable,
-  type SlotStatus,
-} from "@/lib/domain/room-status";
+import { ALL_FREE, initialSlots, isSelectable } from "@/lib/domain/room-status";
+import type { Run } from "@/lib/domain/room-picks";
+import { statusesOf, type RoomWindows } from "@/lib/domain/room-window";
 import { addDays, formatDate } from "@/lib/domain/school-date";
 import { MESSAGES, SYSTEM_ERROR_MESSAGE } from "@/lib/messages";
+import { clearPicks } from "./pick-store";
 import { RequesterField, type RequesterValue } from "./requester-field";
 import { SlotBadge } from "./slot-parts";
 
@@ -111,29 +110,36 @@ async function post(
 
 export type RoomOption = { id: string; name: string; building: string | null };
 
-/** 追加した予約の、1 行の文: 12/10(木) 1限前半〜1限後半(9:15-10:45) / 就活 */
-function entryText(entry: BatchEntry, today: string): string {
-  return `${formatDate(entry.date, today)} ${slotRangeText(entry.slots)}`;
+/** 1 行の文: 302 12/10(木) 1限前半〜1限後半(9:15-10:45) */
+function entryText(
+  entry: { roomId: string; date: string; slots: SlotNo[] },
+  today: string,
+  rooms: readonly RoomOption[],
+): string {
+  const name = rooms.find((room) => room.id === entry.roomId)?.name;
+  return `${name ? `${name} ` : ""}${formatDate(entry.date, today)} ${slotRangeText(entry.slots)}`;
 }
 
 // S06 (申請) と S12 (代理入力) の入力。詳細の入力欄は 1 つ。「次の予約へ」で、いまの内容を一覧に追加して、
-// 用途と備考を空にする(教室・日付・枠は残す。
-// 次は、日付か枠を変えるか、用途を入れる)。一覧の各行の × で、申請する前に消せる。「申請する」で、一覧と入力欄を
-// まとめて送る(最大 10 件。1 件でも確認に通らなければ、全部断る)。1 件だけなら、いままでどおり、そのまま「申請する」。
-// 確認は、サーバーが、全部をもう一度行う。ここで出すのは、手助け。選んだ枠に申請や予約があるときは警告 (MW101、MW102)。
+// 用途と備考を空にする(教室・日付・枠は残す。次は、教室・日付・枠を変えるか、用途を入れる)。教室は、件ごとに
+// 変えられる(2026-12-11)。S04 で選んだ予約が複数あるときは、「次の予約へ」で、次の件が入力欄に出る(用途は空)。
+// 一覧の各行の × で、申請する前に消せる。「申請する」で、一覧と入力欄をまとめて送る(最大 10 件。1 件でも確認に
+// 通らなければ、全部断る)。1 件だけなら、そのまま「申請する」。確認は、サーバーが、全部をもう一度行う。
+// ここで出すのは、手助け。選んだ枠に申請や予約があるときは警告 (MW101、MW102)。
 export function ReservationForm({
   mode,
   endpoint,
   successPath,
-  basePath,
   rooms,
-  roomId,
+  roomId: initialRoomId,
   initialDate,
   today,
   nowIso,
   closures,
-  windowStatuses,
+  windows,
   slotNos,
+  initialQueue,
+  droppedSlots,
   submitLabel,
   applicantLabel,
   homeroomNotes,
@@ -149,21 +155,34 @@ export function ReservationForm({
   /** サーバーが画面を作った時刻。締め切りの表示に使う(サーバーが、送られたときに、もう一度確かめる)。 */
   nowIso: string;
   closures: SchoolClosure[];
-  /** 選んだ教室の、今日から 30 日先までの、日付ごとの枠の状態。教室が未選択なら null。 */
-  windowStatuses: Record<string, Record<SlotNo, SlotStatus>> | null;
+  /** 全部の教室の、今日から 30 日先までの、空きでない枠 */
+  windows: RoomWindows | null;
   slotNos: SlotNo[];
+  /** S04 で選んだ、最初の件のあとの件(入力欄に出す順)。 */
+  initialQueue: Run[];
+  /** S04 で選んだ枠のうち、いまは選べなくなって外した数 */
+  droppedSlots: number;
   submitLabel: string;
   applicantLabel: string;
-  /** S12 only: 日付ごと、枠ごとに、MW203 の元のクラス */
-  homeroomNotes?: Record<string, Record<number, string[]>>;
+  /** S12 only: 教室ごと、日付ごと、枠ごとに、MW203 の元のクラス */
+  homeroomNotes?: Record<string, Record<string, Record<number, string[]>>>;
 }) {
   const router = useRouter();
   const now = useMemo(() => new Date(nowIso), [nowIso]);
+  const [roomId, setRoomId] = useState(initialRoomId ?? "");
   const [date, setDate] = useState(initialDate);
-  const statuses = windowStatuses?.[date] ?? null;
+  const statuses = statusesOf(windows, roomId, date, today);
   const [chosen, setChosen] = useState<Set<number>>(
-    () => new Set(initialSlots(windowStatuses?.[initialDate] ?? null, slotNos)),
+    () =>
+      new Set(
+        initialSlots(
+          statusesOf(windows, initialRoomId ?? "", initialDate, today),
+          slotNos,
+        ),
+      ),
   );
+  // S04 で選んだ、これから入力する件(入力欄に出す順。用途はまだない)
+  const [queue, setQueue] = useState<Run[]>(initialQueue);
   const [purpose, setPurpose] = useState("");
   const [note, setNote] = useState("");
   // 追加した予約(「次の予約へ」で足したもの)
@@ -195,42 +214,58 @@ export function ReservationForm({
   const kinds = new Set([...chosen].map((n) => statuses?.[n as SlotNo]?.kind));
   // MW203 (S12 only): the homeroom classes that have a lesson without a room at that time.
   const homeroomClasses = [
-    ...new Set([...chosen].flatMap((n) => homeroomNotes?.[date]?.[n] ?? [])),
+    ...new Set(
+      [...chosen].flatMap((n) => homeroomNotes?.[roomId]?.[date]?.[n] ?? []),
+    ),
   ];
 
   /** いまの入力欄の内容(枠を選んでいなければ、入力欄は「空」)。 */
   const current = pendingEntry(staged, {
-    roomId: roomId ?? "",
+    roomId,
     date,
     slots: chosen,
     purpose,
     note,
   });
   const total = staged.length + (current ? 1 : 0);
+  // 画面に出す件数: S04 で選んで、まだ入力していない件も入れる(申請は、全部入力してから)。
+  const shown = total + queue.length;
 
   /** サーバーと同じ規則 (R4-2〜R4-5) で、ブラウザでも先に確かめる(手助け。サーバーがもう一度確かめる)。 */
   const localIssues = (entries: BatchEntry[]): Issue[] => {
     const found: Issue[] = [];
     const many = entries.length > 1;
+    const manyRooms = new Set(entries.map((entry) => entry.roomId)).size > 1;
+    const reportedRooms = new Set<string>();
     entries.forEach((entry, index) => {
+      const room = rooms.find((item) => item.id === entry.roomId);
       for (const issue of checkApplication({
-        roomActive: roomId !== null,
+        roomActive: room !== undefined,
         date: entry.date,
         slots: entry.slots,
         purpose: entry.purpose,
         note: entry.note,
-        slotStatuses: windowStatuses?.[entry.date] ?? ALL_FREE,
+        slotStatuses:
+          statusesOf(windows, entry.roomId, entry.date, today) ?? ALL_FREE,
         now,
         closures,
       })) {
-        if (index > 0 && issue.code === "ME109") continue;
-        const message = applicationMessage(issue, { date: entry.date, today });
+        // 教室のことは、教室ごとに 1 回だけ
+        if (issue.code === "ME109") {
+          if (reportedRooms.has(entry.roomId)) continue;
+          reportedRooms.add(entry.roomId);
+        }
         found.push({
           code: issue.code,
           field: ISSUE_FIELD[issue.code] ?? "general",
-          message: many
-            ? `${index + 1}件目(${formatDate(entry.date, today)}): ${message}`
-            : message,
+          message: withEntryPrefix(
+            applicationMessage(issue, { date: entry.date, today }),
+            index,
+            entries.length,
+            entry.date,
+            today,
+            manyRooms ? room?.name : undefined,
+          ),
           ...(many ? { entry: index } : {}),
         });
       }
@@ -244,6 +279,21 @@ export function ReservationForm({
       });
     }
     return found;
+  };
+
+  /** 教室・日付を変えたとき: 選んだ枠のうち、新しい教室・日でも選べるもの(授業・使用止めでないもの)は残す。 */
+  const moveTo = (nextRoomId: string, nextDate: string, slots: number[]) => {
+    setRoomId(nextRoomId);
+    setDate(nextDate);
+    setChosen(
+      new Set(
+        initialSlots(
+          statusesOf(windows, nextRoomId, nextDate, today),
+          slots as SlotNo[],
+        ),
+      ),
+    );
+    setIssues([]);
   };
 
   /** 「次の予約へ」: いまの内容を確かめて、一覧に足し、用途と備考を空にする(教室・日付・枠は残す)。 */
@@ -263,6 +313,17 @@ export function ReservationForm({
     setStaged([...staged, current]);
     setPurpose("");
     setNote("");
+    // S04 で選んだ件が残っていれば、次の件を入力欄に出す(なければ、教室・日付・枠は、そのまま残る)。
+    const [next, ...rest] = queue;
+    if (next) {
+      setQueue(rest);
+      moveTo(next.roomId, next.date, next.slots);
+    }
+  };
+
+  const removeQueueAt = (index: number) => {
+    setQueue(queue.filter((_, i) => i !== index));
+    setIssues([]);
   };
 
   const removeAt = (index: number) => {
@@ -271,7 +332,7 @@ export function ReservationForm({
   };
 
   const submit = async (confirmed: boolean) => {
-    if (busy || roomId === null || total === 0) return;
+    if (busy || roomId === "" || total === 0 || queue.length > 0) return;
     if (total > MAX_RESERVATION_ENTRIES) {
       setIssues([
         {
@@ -294,7 +355,6 @@ export function ReservationForm({
     setIssues([]);
     setQuestion(null);
     const result = await post(endpoint, {
-      roomId,
       entries,
       ...(mode === "proxy"
         ? {
@@ -306,19 +366,13 @@ export function ReservationForm({
         : {}),
     });
     if (result.kind === "ok") {
+      clearPicks(); // S04 で選んだ枠は、使い終わった
       router.push(`${successPath}?notice=${result.notice}`);
       return;
     }
     if (result.kind === "confirm") setQuestion(result.message);
     else setIssues(result.issues);
     setBusy(false);
-  };
-
-  const changeRoom = (nextRoomId: string) => {
-    const query = new URLSearchParams();
-    if (nextRoomId !== "") query.set("room", nextRoomId);
-    query.set("date", date);
-    router.push(`${basePath}?${query.toString()}`);
   };
 
   const listIssues = issues.filter(
@@ -330,23 +384,22 @@ export function ReservationForm({
 
   return (
     <>
+      {droppedSlots > 0 && (
+        <Callout kind="warning" className="mb-4">
+          S04 で選んだ枠のうち、いまは選べない枠(授業・使用止めなど)が
+          {droppedSlots}
+          つあったので、外しました。
+        </Callout>
+      )}
       <Card className="mb-4 p-5 sm:p-6">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label="教室"
-            required
-            help={
-              staged.length > 0
-                ? "追加した予約があるあいだは、教室を変えられません。変えるときは、追加した予約を消すか、別の申請にしてください。"
-                : undefined
-            }
-            error={errorOf("room")}
-          >
+          <Field label="教室" required error={errorOf("room")}>
             <select
               name="room"
-              value={roomId ?? ""}
-              disabled={staged.length > 0}
-              onChange={(event) => changeRoom(event.target.value)}
+              value={roomId}
+              onChange={(event) =>
+                moveTo(event.target.value, date, [...chosen])
+              }
               className={selectClass}
             >
               <option value="">選んでください</option>
@@ -370,18 +423,9 @@ export function ReservationForm({
               min={today}
               max={addDays(today, 30)}
               value={date}
-              onChange={(event) => {
-                setDate(event.target.value);
-                // 日付が変わると、枠の状態も変わる。選んだ枠のうち、新しい日でも選べるもの(授業・使用止めでないもの)は残す。
-                setChosen(
-                  new Set(
-                    initialSlots(windowStatuses?.[event.target.value] ?? null, [
-                      ...chosen,
-                    ] as SlotNo[]),
-                  ),
-                );
-                setIssues([]);
-              }}
+              onChange={(event) =>
+                moveTo(roomId, event.target.value, [...chosen])
+              }
               className={fieldClass}
             />
           </Field>
@@ -450,7 +494,7 @@ export function ReservationForm({
               </div>
             ) : (
               <Callout kind="neutral" className="">
-                {roomId === null
+                {roomId === ""
                   ? "先に教室を選ぶと、枠の状態が出ます。"
                   : "この日付の枠の状態は出せません。日付を確かめてください。"}
               </Callout>
@@ -528,6 +572,45 @@ export function ReservationForm({
             </Field>
           </div>
 
+          {queue.length > 0 && (
+            <section
+              aria-label="これから入力する予約"
+              className="flex flex-col gap-2 rounded-lg border border-line bg-[#f6f8fc] p-3"
+            >
+              <h2 className="text-xs font-semibold">
+                これから入力する予約({queue.length}件)
+                <span className="ml-2 font-normal text-muted">
+                  S04
+                  で選んだ予約です。いまの予約を入れて「次の予約へ」を押すと、順に入力欄に出ます
+                </span>
+              </h2>
+              <ol className="flex flex-col gap-2">
+                {queue.map((run, index) => (
+                  <li
+                    key={`${run.roomId}-${run.date}-${run.slots.join("")}-${index}`}
+                    className="flex items-start gap-3 rounded-lg border border-line bg-white p-3 text-xs"
+                  >
+                    <span className="mt-0.5 font-semibold text-muted">
+                      {staged.length + (current ? 1 : 0) + index + 1}
+                    </span>
+                    <span className="min-w-0 flex-1 font-semibold">
+                      {entryText(run, today, rooms)}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`${entryText(run, today, rooms)}を外す`}
+                      title="この予約を外す"
+                      onClick={() => removeQueueAt(index)}
+                      className="-m-1 grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-[#586579] hover:bg-[#edf0f5] hover:text-red-ink"
+                    >
+                      <Icon name="close" size={16} />
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
           {staged.length > 0 && (
             <section
               aria-label="追加した予約"
@@ -542,7 +625,7 @@ export function ReservationForm({
               <ol className="flex flex-col gap-2">
                 {staged.map((entry, index) => (
                   <li
-                    key={`${entry.date}-${entry.slots.join("")}-${index}`}
+                    key={`${entry.roomId}-${entry.date}-${entry.slots.join("")}-${index}`}
                     className={`flex items-start gap-3 rounded-lg border bg-white p-3 text-xs ${
                       badEntries.has(index) ? "border-red-ink" : "border-line"
                     }`}
@@ -552,7 +635,7 @@ export function ReservationForm({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block font-semibold">
-                        {entryText(entry, today)}
+                        {entryText(entry, today, rooms)}
                       </span>
                       <span className="block text-muted">
                         {entry.purpose}
@@ -561,7 +644,7 @@ export function ReservationForm({
                     </span>
                     <button
                       type="button"
-                      aria-label={`${index + 1}件目(${entryText(entry, today)})を消す`}
+                      aria-label={`${index + 1}件目(${entryText(entry, today, rooms)})を消す`}
                       title="この予約を消す"
                       onClick={() => removeAt(index)}
                       className="-m-1 grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-[#586579] hover:bg-[#edf0f5] hover:text-red-ink"
@@ -594,7 +677,7 @@ export function ReservationForm({
             <Button
               type="button"
               disabled={
-                busy || roomId === null || !canAddToList(staged.length, current)
+                busy || roomId === "" || !canAddToList(staged.length, current)
               }
               onClick={addToList}
             >
@@ -603,11 +686,19 @@ export function ReservationForm({
             <Button
               type="submit"
               variant="primary"
-              disabled={busy || roomId === null || total === 0}
+              disabled={
+                busy || roomId === "" || total === 0 || queue.length > 0
+              }
             >
-              {submitButtonLabel(submitLabel, total)}
+              {submitButtonLabel(submitLabel, shown)}
             </Button>
           </FormActions>
+          {queue.length > 0 && (
+            <p className="text-[11px] text-muted">
+              S04 で選んだ予約が、あと{queue.length}
+              件あります。「次の予約へ」で入力を続けるか、×で外すと、申請できます。
+            </p>
+          )}
           {staged.length >= MAX_RESERVATION_ENTRIES && (
             <p className="text-[11px] text-muted">
               まとめて申請できるのは、{MAX_RESERVATION_ENTRIES}

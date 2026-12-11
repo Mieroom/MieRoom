@@ -47,10 +47,17 @@ import type { Role } from "@/lib/auth/policy";
 import { monthWindow } from "@/lib/domain/import-window";
 import { MASTER_FILES } from "@/lib/domain/master-csv";
 import type { ExportIssue } from "@/lib/domain/master-export";
+import { parseEntriesParam, resolveRuns } from "@/lib/domain/room-picks";
+import {
+  sparseStatuses,
+  statusesOf,
+  type RoomWindows,
+} from "@/lib/domain/room-window";
 import { parseSlotNos, type PeriodNo } from "@/lib/domain/periods";
 import { checkApplicationDate } from "@/lib/domain/reservation-rules";
 import {
   ALL_FREE,
+  initialSlots,
   type RoomKind,
   type RoomRow,
 } from "@/lib/domain/room-status";
@@ -602,16 +609,32 @@ export function sampleFor(
       const sampleRoom =
         ROOMS.find((item) => item.id === one(params.room)) ??
         ROOMS.find((item) => item.id === "201")!;
-      // 今日から 30 日先まで、日付ごとの枠の状態(見本は、どの日も同じ。1 日おきに 2限前半を仮予約あり)
-      const windowStatuses = Object.fromEntries(
-        Array.from({ length: 31 }, (_, i) => addDays(today, i)).map(
-          (day, i) => [
-            day,
-            i % 2 === 1
-              ? { ...sampleRoom.slots, 3: { kind: "pending" as const } }
-              : sampleRoom.slots,
-          ],
-        ),
+      // 全部の教室の、今日から 30 日先まで、空きでない枠(見本は、どの日も同じ。1 日おきに 2限前半を仮予約あり)
+      const windows: RoomWindows = Object.fromEntries(
+        ROOMS.map((room) => [
+          room.id,
+          Object.fromEntries(
+            Array.from({ length: 31 }, (_, i) => addDays(today, i)).flatMap(
+              (day, i) => {
+                const full =
+                  i % 2 === 1
+                    ? { ...room.slots, 3: { kind: "pending" as const } }
+                    : room.slots;
+                const sparse = sparseStatuses(full);
+                return Object.keys(sparse).length > 0 ? [[day, sparse]] : [];
+              },
+            ),
+          ),
+        ]),
+      );
+      // S04 で複数選んだとき(?e=)の見本: 教室.日付.枠
+      const { queue, dropped } = resolveRuns(
+        parseEntriesParam(one(params.e)),
+        new Set(ROOMS.map((room) => room.id)),
+        (run) => {
+          const statuses = statusesOf(windows, run.roomId, run.date, today);
+          return statuses ? initialSlots(statuses, run.slots) : run.slots;
+        },
       );
       return {
         menuId: "s04", // 予約の申請と代理入力は、メニューの「教室を予約」の中
@@ -619,17 +642,21 @@ export function sampleFor(
           <ReservationFormView
             mode={screen === "s06" ? "apply" : "proxy"}
             rooms={ROOMS}
-            roomId={sampleRoom.id}
-            date={date}
+            roomId={queue[0]?.roomId ?? sampleRoom.id}
+            date={queue[0]?.date ?? date}
             today={today}
             nowIso={now.toISOString()}
             closures={[]}
-            windowStatuses={windowStatuses}
+            windows={windows}
             slotNos={
-              parseSlotNos(params.slot).length > 0
-                ? parseSlotNos(params.slot)
-                : [3]
+              queue[0]
+                ? queue[0].slots
+                : parseSlotNos(params.slot).length > 0
+                  ? parseSlotNos(params.slot)
+                  : [3]
             }
+            queue={queue.slice(1)}
+            droppedSlots={dropped}
             basePath={base}
             applicantName="山田 太郎"
           />

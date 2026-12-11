@@ -19,7 +19,11 @@ import {
   textToDateColumn,
 } from "@/lib/domain/school-date";
 import { applicantText } from "@/lib/domain/reservation-text";
-import type { SlotStatus } from "@/lib/domain/room-status";
+import {
+  sparseStatuses,
+  type RoomWindows,
+  type SparseStatuses,
+} from "@/lib/domain/room-window";
 import { lessonSlotsByRoom } from "@/lib/domain/timetable-read";
 import { getDb } from "../db";
 
@@ -176,23 +180,24 @@ export const isOver = (date: string, slots: readonly SlotNo[], now: Date) =>
   reservationEndAt(date, slots) <= now;
 
 /**
- * S06・S12: 1 つの教室の、日付ごとの枠の状態(授業・使用止め・承認待ち・承認済み)。まとめて申請する画面が、
- * 日付を変えても読み込み直さないように、今日から 30 日先までを、範囲で 3 回の問い合わせでまとめて読む。
- * 1 日ずつ読む loadDayOverlays と、同じ決まり(R4-1)。
+ * S06・S12: 全部の教室の、日付ごとの枠の状態(授業・使用止め・承認待ち・承認済み)。教室を変えても、日付を変えても、
+ * 読み込み直さないように、今日から 30 日先までを、範囲で 3 回の問い合わせでまとめて読む(教室の数に関わらない)。
+ * 1 日ずつ読む loadDayOverlays と、同じ決まり(R4-1)。空きでない枠だけを持つ(小さくするため)。
  */
-export async function loadRoomWindow(
-  roomId: string,
+export async function loadRoomsWindow(
+  roomIds: readonly string[],
   dates: readonly string[],
   now: Date,
-): Promise<Record<string, Record<SlotNo, SlotStatus>>> {
-  if (dates.length === 0) return {};
+): Promise<RoomWindows> {
+  if (dates.length === 0 || roomIds.length === 0) return {};
   const first = dates[0];
   const last = dates[dates.length - 1];
   const db = getDb();
+  const inRooms = { in: [...roomIds] };
   const [lessons, reservations, blocks] = await Promise.all([
     db.lesson.findMany({
       where: {
-        roomId,
+        roomId: inRooms,
         date: {
           gte: textToDateColumn(first),
           lte: textToDateColumn(last),
@@ -209,22 +214,28 @@ export async function loadRoomWindow(
     }),
     db.reservation.findMany({
       where: {
-        roomId,
+        roomId: inRooms,
         status: { in: ["PENDING", "APPROVED"] },
         date: {
           gte: textToDateColumn(first),
           lte: textToDateColumn(last),
         },
       },
-      select: { date: true, status: true, slots: { select: { slot: true } } },
+      select: {
+        roomId: true,
+        date: true,
+        status: true,
+        slots: { select: { slot: true } },
+      },
     }),
     db.roomBlock.findMany({
       where: {
-        roomId,
+        roomId: inRooms,
         startDate: { lte: textToDateColumn(last) },
         endDate: { gte: textToDateColumn(first) },
       },
       select: {
+        roomId: true,
         startDate: true,
         startPeriod: true,
         endDate: true,
@@ -232,34 +243,53 @@ export async function loadRoomWindow(
       },
     }),
   ]);
-  const ranges: BlockRange[] = blocks.map((block) => ({
-    startDate: dateColumnToText(block.startDate),
-    startPeriod: block.startPeriod as PeriodNo,
-    endDate: dateColumnToText(block.endDate),
-    endPeriod: block.endPeriod as PeriodNo,
-  }));
-  const result: Record<string, Record<SlotNo, SlotStatus>> = {};
-  for (const date of dates) {
-    const lessonSlots = lessonSlotsByRoom(
-      lessons
-        .filter((lesson) => dateColumnToText(lesson.date) === date)
-        .map(({ class: owner, ...lesson }) => ({
+  const lessonsOf = new Map<string, typeof lessons>();
+  for (const lesson of lessons) {
+    const key = `${lesson.roomId}|${dateColumnToText(lesson.date)}`;
+    lessonsOf.set(key, [...(lessonsOf.get(key) ?? []), lesson]);
+  }
+  const reservationsOf = new Map<string, typeof reservations>();
+  for (const row of reservations) {
+    const key = `${row.roomId}|${dateColumnToText(row.date)}`;
+    reservationsOf.set(key, [...(reservationsOf.get(key) ?? []), row]);
+  }
+  const rangesOf = new Map<string, BlockRange[]>();
+  for (const block of blocks) {
+    rangesOf.set(block.roomId, [
+      ...(rangesOf.get(block.roomId) ?? []),
+      {
+        startDate: dateColumnToText(block.startDate),
+        startPeriod: block.startPeriod as PeriodNo,
+        endDate: dateColumnToText(block.endDate),
+        endPeriod: block.endPeriod as PeriodNo,
+      },
+    ]);
+  }
+  const result: RoomWindows = {};
+  for (const roomId of roomIds) {
+    const days: Record<string, SparseStatuses> = {};
+    for (const date of dates) {
+      const key = `${roomId}|${date}`;
+      const lessonSlots = lessonSlotsByRoom(
+        (lessonsOf.get(key) ?? []).map(({ class: owner, ...lesson }) => ({
           ...lesson,
           className: owner.name,
         })),
-    ).get(roomId);
-    result[date] = slotStatuses({
-      lessonSlots,
-      blockedPeriods: blockedPeriodsOn(ranges, date),
-      reservations: reservations
-        .filter((row) => dateColumnToText(row.date) === date)
-        .map((row) => ({
+      ).get(roomId);
+      const full = slotStatuses({
+        lessonSlots,
+        blockedPeriods: blockedPeriodsOn(rangesOf.get(roomId) ?? [], date),
+        reservations: (reservationsOf.get(key) ?? []).map((row) => ({
           status: toStored(row.status),
           date,
           slots: toSlots(row.slots),
         })),
-      now,
-    });
+        now,
+      });
+      const sparse = sparseStatuses(full);
+      if (Object.keys(sparse).length > 0) days[date] = sparse;
+    }
+    result[roomId] = days;
   }
   return result;
 }

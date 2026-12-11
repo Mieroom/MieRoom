@@ -5,8 +5,9 @@ import { RoomsTable } from "@/components/screens/rooms-table";
 import type { RoomRow, SlotStatus } from "@/lib/domain/room-status";
 import type { SlotNo } from "@/lib/domain/periods";
 
-// S04 の時限表 (2026-12-10): 「空き」の枠の下にチェック。教室名の下の「予約」を押すと、その教室でチェックした
-// 枠を選んだ状態で S06 (先生・時間割管理者は S12) が開く。「空き」はボタンではなく、ただの表示。
+// S04 の時限表 (2026-12-10、2026-12-11): 「空き」の枠の下にチェック。選んだ枠は、日付・教室をまたいで残り、
+// 「選んだ予約」の一覧と「予約へ(N件)」で S06 (先生・時間割管理者は S12) に渡る。「空き」はただの表示。
+// 選んだ枠を持つのはブラウザの保存 (sessionStorage) なので、その動きはブラウザで確かめる。
 
 const free: SlotStatus = { kind: "free" };
 const slots = (over: Partial<Record<SlotNo, SlotStatus>>) =>
@@ -43,6 +44,7 @@ const render = (canApply: boolean, canProxy = false) =>
     createElement(RoomsTable, {
       rooms,
       date: "2026-12-14",
+      today: "2026-12-11",
       canApply,
       canProxy,
     }),
@@ -68,41 +70,22 @@ describe("RoomsTable: 空きの枠の下のチェック", () => {
     }
   });
 
-  it("「空き」は、リンクではなく、ただの表示(押しても動かない)", () => {
+  it("「空き」は、リンクではなく、ただの表示(押しても動かない)。最初は、選んだ予約の一覧も、「予約へ」もない", () => {
     const html = render(true);
-    const links = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(
-      (m) => m[1],
-    );
-    // リンクは、教室ごとの「予約」だけ(2 教室)
-    expect(links).toHaveLength(2);
+    expect(html).not.toContain("<a ");
+    expect(html).not.toContain("選んだ予約");
+    expect(html).not.toContain("予約へ");
     expect(html.match(/空き/g)?.length).toBeGreaterThan(0);
   });
 
-  it("教室名の下の「予約」: チェックがないときは、教室と日付だけ(枠は選ばない)", () => {
-    const html = render(true);
-    expect(html).toContain(
-      'href="/reservations/new?room=r101&amp;date=2026-12-14"',
-    );
-    expect(html).toContain(
-      'href="/reservations/new?room=r201&amp;date=2026-12-14"',
-    );
-    expect(html).toContain('aria-label="101を予約"');
+  it("先生・時間割管理者も、同じチェックが出る(行き先の違いは、選んだあとの「予約へ」で出る)", () => {
+    expect(checkboxes(render(true, true))).toHaveLength(12);
   });
 
-  it("先生・時間割管理者は、同じ「予約」が代理入力 (S12) に進む", () => {
-    const html = render(true, true);
-    expect(html).toContain(
-      'href="/teacher/reservations/new?room=r101&amp;date=2026-12-14"',
-    );
-    expect(html).not.toContain('href="/reservations/new');
-    expect(checkboxes(html)).toHaveLength(12);
-  });
-
-  it("申請できない日は、チェックも「予約」も出さない(全部、ただの表示)", () => {
+  it("申請できない日は、チェックを出さない(全部、ただの表示)", () => {
     const html = render(false);
     expect(checkboxes(html)).toHaveLength(0);
     expect(html).not.toContain("<a ");
-    expect(html).not.toContain("を予約");
   });
 
   it("授業の枠は、クラス名つきで出る。選べない枠は、グレーの背景", () => {

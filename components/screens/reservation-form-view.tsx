@@ -1,11 +1,12 @@
 import { PageHeading } from "@/components/ui/parts";
 import type { SlotNo } from "@/lib/domain/periods";
 import type { SchoolClosure } from "@/lib/domain/reservation-rules";
-import type { SlotStatus } from "@/lib/domain/room-status";
+import type { Run } from "@/lib/domain/room-picks";
+import type { RoomWindows } from "@/lib/domain/room-window";
 import { ReservationForm, type RoomOption } from "./reservation-form";
 
 // S06 予約の申請 / S12 代理入力 (同じ項目・同じ規則。R4-9)。教室と日付も、入力欄と同じ部品の中にある
-// (予約をまとめて申請するとき、日付を変えても、画面を読み込み直さないため。2026-12-10)。
+// (予約をまとめて申請するとき、教室も日付も、画面を読み込み直さずに変えるため。2026-12-10、2026-12-11)。
 export function ReservationFormView({
   mode,
   rooms,
@@ -14,8 +15,10 @@ export function ReservationFormView({
   today,
   nowIso,
   closures,
-  windowStatuses,
+  windows,
   slotNos,
+  queue = [],
+  droppedSlots = 0,
   basePath,
   homeroomNotes,
   applicantName,
@@ -28,11 +31,16 @@ export function ReservationFormView({
   today: string;
   nowIso: string;
   closures: SchoolClosure[];
-  windowStatuses: Record<string, Record<SlotNo, SlotStatus>> | null;
+  /** 全部の教室の、今日から 30 日先までの、空きでない枠 */
+  windows: RoomWindows | null;
   slotNos: SlotNo[];
+  /** S04 で選んだ、入力欄に出す件のあとの件(用途はまだない。順に入力欄に出る) */
+  queue?: Run[];
+  /** S04 で選んだ枠のうち、いまは選べなくなって外した数 */
+  droppedSlots?: number;
   basePath: string;
-  /** S12 only: 日付ごと、枠ごとに、MW203 の元のクラス */
-  homeroomNotes?: Record<string, Record<number, string[]>>;
+  /** S12 only: 教室ごと、日付ごと、枠ごとに、MW203 の元のクラス */
+  homeroomNotes?: Record<string, Record<string, Record<number, string[]>>>;
   /** S06: the signed-in person's name, shown in the read-only 申請者 box */
   applicantName?: string;
 }) {
@@ -42,8 +50,6 @@ export function ReservationFormView({
     <div className="mx-auto max-w-4xl">
       <PageHeading title={mode === "apply" ? "予約の申請" : "代理入力"} />
       <ReservationForm
-        // 教室が変わると、画面ごと読み込み直す(枠の状態が別の教室になる)ので、入力も最初から。
-        key={roomId ?? "none"}
         mode={mode}
         endpoint={
           mode === "apply"
@@ -60,8 +66,10 @@ export function ReservationFormView({
         today={today}
         nowIso={nowIso}
         closures={closures}
-        windowStatuses={windowStatuses}
+        windows={windows}
         slotNos={slotNos}
+        initialQueue={queue}
+        droppedSlots={droppedSlots}
         submitLabel={mode === "apply" ? "申請する" : "保存する"}
         applicantLabel={applicantName ?? "ログイン中の人"}
         homeroomNotes={homeroomNotes}

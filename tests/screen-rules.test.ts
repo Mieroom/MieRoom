@@ -17,7 +17,8 @@ import {
   neighborDates,
   previousBusinessDay,
 } from "@/lib/domain/reservation-rules";
-import { reserveHref, toggleSlot } from "@/lib/domain/room-select";
+import { parseEntriesParam } from "@/lib/domain/room-picks";
+import { reserveEntriesHref } from "@/lib/domain/room-select";
 import {
   ALL_FREE,
   initialSlots,
@@ -469,53 +470,33 @@ describe("空き教室の「前の日」「次の日」 (S04)", () => {
   });
 });
 
-describe("S04 のチェックと「予約」の行き先 (room-select)", () => {
-  it("チェックを入れる・外す。小さい順、同じ枠は重ならない", () => {
-    expect(toggleSlot([], 3)).toEqual([3]);
-    expect(toggleSlot([3], 1)).toEqual([1, 3]);
-    expect(toggleSlot([1, 3], 3)).toEqual([1]);
-    expect(toggleSlot([1], 1)).toEqual([]);
-    expect(toggleSlot([2, 5], 4)).toEqual([2, 4, 5]);
+describe("S04 の「予約へ」の行き先 (room-select)", () => {
+  const run = (roomId: string, date: string, ...slots: number[]) => ({
+    roomId,
+    date,
+    slots: slots as SlotNo[],
   });
 
-  it("元の配列は変えない", () => {
-    const now: SlotNo[] = [1, 3];
-    toggleSlot(now, 2);
-    expect(now).toEqual([1, 3]);
-  });
-
-  it("「予約」の行き先: チェックがなければ教室と日付だけ。あれば ?slot=1,2", () => {
-    const base = { roomId: "r1", date: "2026-12-14", proxy: false };
-    expect(reserveHref({ ...base, slots: [] })).toBe(
-      "/reservations/new?room=r1&date=2026-12-14",
+  it("選んだ件を ?e=教室.日付.枠,… で渡す。学生は申請 (S06)、先生・時間割管理者は代理入力 (S12)", () => {
+    const runs = [run("r1", "2026-12-14", 1, 2), run("r2", "2026-12-16", 4)];
+    expect(reserveEntriesHref({ runs, proxy: false })).toBe(
+      "/reservations/new?e=r1.2026-12-14.12%2Cr2.2026-12-16.4",
     );
-    expect(reserveHref({ ...base, slots: [1] })).toBe(
-      "/reservations/new?room=r1&date=2026-12-14&slot=1",
-    );
-    expect(reserveHref({ ...base, slots: [1, 2, 7] })).toBe(
-      "/reservations/new?room=r1&date=2026-12-14&slot=1%2C2%2C7",
+    expect(reserveEntriesHref({ runs, proxy: true })).toBe(
+      "/teacher/reservations/new?e=r1.2026-12-14.12%2Cr2.2026-12-16.4",
     );
   });
 
-  it("先生・時間割管理者は、代理入力へ。教室の ID の特別な文字は、URL で無害にする", () => {
-    expect(
-      reserveHref({
-        roomId: "a b&c",
-        date: "2026-12-14",
-        slots: [2],
-        proxy: true,
-      }),
-    ).toBe("/teacher/reservations/new?room=a+b%26c&date=2026-12-14&slot=2");
+  it("選んだ件がなければ、パラメータなし", () => {
+    expect(reserveEntriesHref({ runs: [], proxy: false })).toBe(
+      "/reservations/new",
+    );
   });
 
-  it("送ったものを、S06 の読み取りで戻すと、同じ枠になる(往復)", () => {
-    const href = reserveHref({
-      roomId: "r1",
-      date: "2026-12-14",
-      slots: [8, 1, 4],
-      proxy: false,
-    });
-    const slot = new URL(href, "http://x").searchParams.get("slot");
-    expect(parseSlotNos(slot)).toEqual([8, 1, 4].sort((a, b) => a - b));
+  it("送ったものを、S06 の読み取りで戻すと、同じ件になる(往復)", () => {
+    const runs = [run("r1", "2026-12-14", 1, 2), run("r2", "2026-12-16", 4)];
+    const href = reserveEntriesHref({ runs, proxy: false });
+    const e = new URL(href, "http://x").searchParams.get("e") ?? undefined;
+    expect(parseEntriesParam(e)).toEqual(runs);
   });
 });

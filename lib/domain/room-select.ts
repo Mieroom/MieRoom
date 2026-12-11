@@ -1,34 +1,18 @@
-// S04 の時限表: 予約したい枠のチェックと、「予約」の行き先 (2026-12-10)。I/O はしない。
+// S04 の「予約へ」の行き先 (2026-12-11)。I/O はしない。
 
 import { withQuery } from "../url";
-import type { SlotNo } from "./periods";
-
-/** チェックを入れる / 外す。小さい順に保つ。 */
-export function toggleSlot(
-  current: readonly SlotNo[],
-  slotNo: SlotNo,
-): SlotNo[] {
-  return current.includes(slotNo)
-    ? current.filter((item) => item !== slotNo)
-    : [...current, slotNo].sort((a, b) => a - b);
-}
+import { entriesParam, type Run } from "./room-picks";
 
 /**
- * 教室名の下の「予約」の行き先。チェックした枠があれば ?slot=1,2 で渡す(S06・S12 で、その枠にチェックが入る)。
- * なければ、教室と日付だけ。先生・時間割管理者は、代理入力 (S12)。
+ * 選んだ予約(続いた枠ごとの件)を、まとめて S06 に渡す。先生・時間割管理者は、代理入力 (S12)。
+ * 渡し方は ?e=教室.日付.枠,教室.日付.枠 (S06・S12 が読み、形・教室・枠の状態を確かめてから使う)。
  */
-export function reserveHref(input: {
-  roomId: string;
-  date: string;
-  slots: readonly SlotNo[];
+export function reserveEntriesHref(input: {
+  runs: readonly Run[];
   proxy: boolean;
 }): string {
   return withQuery(
     input.proxy ? "/teacher/reservations/new" : "/reservations/new",
-    {
-      room: input.roomId,
-      date: input.date,
-      slot: input.slots.length > 0 ? input.slots.join(",") : null,
-    },
+    { e: input.runs.length > 0 ? entriesParam(input.runs) : null },
   );
 }
