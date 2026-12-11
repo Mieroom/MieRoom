@@ -31,9 +31,14 @@ describe("parseApplyBatch", () => {
     expect(
       parseApplyBatch({ roomId: ROOM, ...entry({ slots: ["6", "5", "5"] }) }),
     ).toEqual({
-      roomId: ROOM,
       entries: [
-        { date: "2026-12-16", slots: [5, 6], purpose: "就活", note: "" },
+        {
+          roomId: ROOM,
+          date: "2026-12-16",
+          slots: [5, 6],
+          purpose: "就活",
+          note: "",
+        },
       ],
     });
   });
@@ -53,9 +58,27 @@ describe("parseApplyBatch", () => {
       ],
     });
     expect(batch?.entries).toEqual([
-      { date: "2026-12-10", slots: [1], purpose: "就活", note: "" },
-      { date: "2026-12-10", slots: [4], purpose: "自習", note: "メモ" },
-      { date: "2026-12-15", slots: [3, 4], purpose: "就活", note: "" },
+      {
+        roomId: ROOM,
+        date: "2026-12-10",
+        slots: [1],
+        purpose: "就活",
+        note: "",
+      },
+      {
+        roomId: ROOM,
+        date: "2026-12-10",
+        slots: [4],
+        purpose: "自習",
+        note: "メモ",
+      },
+      {
+        roomId: ROOM,
+        date: "2026-12-15",
+        slots: [3, 4],
+        purpose: "就活",
+        note: "",
+      },
     ]);
   });
 
@@ -158,16 +181,33 @@ describe("parseProxyBatch", () => {
 
 describe("overlappingEntries (同じ日で、枠が重なる 2 件)", () => {
   const e = (date: string, ...slots: number[]): BatchEntry => ({
+    roomId: "r1",
     date,
     slots: slots as BatchEntry["slots"],
     purpose: "自習",
     note: "",
   });
 
-  it("同じ日で、1 つでも同じ枠があれば、重なり(小さい番号が先)", () => {
+  it("同じ教室・同じ日で、1 つでも同じ枠があれば、重なり(小さい番号が先)", () => {
     expect(
       overlappingEntries([e("2026-12-10", 1, 2), e("2026-12-10", 2, 3)]),
     ).toEqual([[0, 1]]);
+  });
+
+  it("教室が違えば、同じ日・同じ枠でも、重ならない(別の教室を同じ時間に、は、よい)", () => {
+    expect(
+      overlappingEntries([
+        e("2026-12-10", 1),
+        { ...e("2026-12-10", 1), roomId: "r2" },
+      ]),
+    ).toEqual([]);
+    expect(
+      overlappingEntries([
+        { ...e("2026-12-10", 1), roomId: "r2" },
+        e("2026-12-10", 1),
+        { ...e("2026-12-10", 1), roomId: "r2" },
+      ]),
+    ).toEqual([[0, 2]]);
   });
 
   it("違う日、または、同じ日でも枠が別なら、重ならない(同じ日に別の用途で 1限と4限は、よい)", () => {
@@ -219,6 +259,7 @@ describe("文面", () => {
 
 describe("入力中の予約(一覧と、入力欄)", () => {
   const e = (date: string, ...slots: number[]): BatchEntry => ({
+    roomId: "r1",
     date,
     slots: slots as BatchEntry["slots"],
     purpose: "自習",
@@ -228,6 +269,7 @@ describe("入力中の予約(一覧と、入力欄)", () => {
   it("入力欄の内容: 枠を 1 つも選んでいなければ「空」(null)。枠は小さい順・重ならない。用途・備考は空白を取る", () => {
     expect(
       currentEntry({
+        roomId: "r1",
         date: "2026-12-14",
         slots: [],
         purpose: "就活",
@@ -236,12 +278,14 @@ describe("入力中の予約(一覧と、入力欄)", () => {
     ).toBeNull();
     expect(
       currentEntry({
+        roomId: "r1",
         date: "2026-12-14",
         slots: new Set([4, 2, 3]),
         purpose: " 就活 ",
         note: " 面接 ",
       }),
     ).toEqual({
+      roomId: "r1",
       date: "2026-12-14",
       slots: [2, 3, 4],
       purpose: "就活",
@@ -249,6 +293,7 @@ describe("入力中の予約(一覧と、入力欄)", () => {
     });
     expect(
       currentEntry({
+        roomId: "r1",
         date: "2026-12-14",
         slots: [1, 1, 1],
         purpose: "",
@@ -301,15 +346,23 @@ describe("入力中の予約(一覧と、入力欄)", () => {
 });
 
 describe("pendingEntry (「次の予約へ」のあと、枠と日付が残った入力欄)", () => {
-  const last = { date: "2027-01-12", slots: [3, 4], purpose: "自習", note: "" };
+  const last = {
+    roomId: "r1",
+    date: "2027-01-12",
+    slots: [3, 4],
+    purpose: "自習",
+    note: "",
+  };
   const input = (
     o: Partial<{
+      roomId: string;
       date: string;
       slots: number[];
       purpose: string;
       note: string;
     }>,
   ) => ({
+    roomId: "r1",
     date: "2027-01-12",
     slots: [3, 4],
     purpose: "",
@@ -319,6 +372,11 @@ describe("pendingEntry (「次の予約へ」のあと、枠と日付が残っ�
 
   it("一覧の最後と同じ日付・同じ枠で、用途も備考も空なら、数えない", () => {
     expect(pendingEntry([last as never], input({}))).toBeNull();
+  });
+  it("教室を変えたら数える(同じ日・同じ枠でも、別の教室なら 1 件)", () => {
+    expect(pendingEntry([last as never], input({ roomId: "r2" }))?.roomId).toBe(
+      "r2",
+    );
   });
   it("日付を変えたら数える", () => {
     expect(
@@ -345,5 +403,65 @@ describe("pendingEntry (「次の予約へ」のあと、枠と日付が残っ�
     expect(
       pendingEntry([first as never, last as never], input({ slots: [1] })),
     ).not.toBeNull();
+  });
+});
+
+describe("parseApplyBatch: 件ごとの教室 (2026-12-11)", () => {
+  const ROOM2 = "7c1a3b4d-9b5f-4b4a-9b6d-2f7b1b2e4c22";
+
+  it("件に教室があれば、それを使う。全体の roomId がなくてもよい", () => {
+    const batch = parseApplyBatch({
+      entries: [
+        entry({ roomId: ROOM, slots: ["1"] }),
+        entry({ roomId: ROOM2, date: "2026-12-17", slots: ["3", "4"] }),
+      ],
+    });
+    expect(batch?.entries.map((e) => [e.roomId, e.date, e.slots])).toEqual([
+      [ROOM, "2026-12-16", [1]],
+      [ROOM2, "2026-12-17", [3, 4]],
+    ]);
+  });
+
+  it("件に教室がなければ、全体の roomId を使う(件の教室が先)", () => {
+    const batch = parseApplyBatch({
+      roomId: ROOM,
+      entries: [entry(), entry({ roomId: ROOM2, date: "2026-12-17" })],
+    });
+    expect(batch?.entries.map((e) => e.roomId)).toEqual([ROOM, ROOM2]);
+  });
+
+  it("どの件も教室が決まらなければ、読めない(null)。1 件だけでも", () => {
+    expect(parseApplyBatch({ entries: [entry()] })).toBeNull();
+    expect(
+      parseApplyBatch({ entries: [entry({ roomId: ROOM }), entry()] }),
+    ).toBeNull();
+  });
+
+  it("教室の ID が長すぎる・型が違うなら、読めない", () => {
+    expect(
+      parseApplyBatch({ entries: [entry({ roomId: "x".repeat(65) })] }),
+    ).toBeNull();
+    expect(parseApplyBatch({ entries: [entry({ roomId: 1 })] })).toBeNull();
+  });
+
+  it("代理入力でも同じ。依頼者は全体で 1 つ", () => {
+    const batch = parseProxyBatch({
+      requesterName: "山田",
+      entries: [
+        entry({ roomId: ROOM }),
+        entry({ roomId: ROOM2, date: "2026-12-17" }),
+      ],
+    });
+    expect(batch?.requesterName).toBe("山田");
+    expect(batch?.entries.map((e) => e.roomId)).toEqual([ROOM, ROOM2]);
+  });
+
+  it("理由の前に、教室名を付けられる(教室が複数のとき)", () => {
+    expect(withEntryPrefix("x", 1, 3, "2026-12-10", "2026-12-09", "302")).toBe(
+      "2件目(302 12/10(木)): x",
+    );
+    expect(withEntryPrefix("x", 0, 1, "2026-12-10", "2026-12-09", "302")).toBe(
+      "x",
+    );
   });
 });

@@ -32,7 +32,12 @@ import { getDb } from "./db";
 import { toStored } from "./queries/reservations";
 import { loadApprovalFacts } from "./queries/review";
 import { findSelectableStudent } from "./requesters";
-import { checkBatch, UUID, type IssueView } from "./reservations";
+import {
+  checkBatch,
+  loadActiveRooms,
+  UUID,
+  type IssueView,
+} from "./reservations";
 import type { CurrentUser } from "./session";
 
 // What a 先生 does with reservations and 使用止め (S10〜S13). The routes have checked the site, the
@@ -220,23 +225,19 @@ export async function createProxyReservation(
   }
 
   const db = getDb();
-  const room = UUID.test(batch.roomId)
-    ? await db.room.findFirst({
-        where: { id: batch.roomId, active: true },
-        select: { id: true },
-      })
-    : null;
+  const rooms = await loadActiveRooms(batch.entries.map((e) => e.roomId));
   const today = schoolToday(now);
   const many = batch.entries.length > 1;
-  const issues: IssueView[] = await checkBatch(room, batch.entries, now);
+  const manyRooms = new Set(batch.entries.map((e) => e.roomId)).size > 1;
+  const issues: IssueView[] = await checkBatch(rooms, batch.entries, now);
   issues.push(...requesterIssues);
 
   let otherApproved = false;
-  if (room !== null && issues.length === 0) {
+  if (issues.length === 0) {
     const facts = await loadApprovalFacts(
       batch.entries.map((entry, index) => ({
         key: `p${index}`,
-        roomId: room.id,
+        roomId: entry.roomId,
         date: entry.date,
         slots: entry.slots,
       })),
@@ -256,12 +257,13 @@ export async function createProxyReservation(
             batch.entries.length,
             entry.date,
             today,
+            manyRooms ? rooms.get(entry.roomId)?.name : undefined,
           ),
         });
       }
     });
   }
-  if (issues.length > 0 || room === null) return { kind: "invalid", issues };
+  if (issues.length > 0) return { kind: "invalid", issues };
   if (otherApproved && !confirmed) {
     return { kind: "confirm", message: MESSAGES.MC201 };
   }
@@ -270,7 +272,7 @@ export async function createProxyReservation(
     batch.entries.map((entry) =>
       db.reservation.create({
         data: {
-          roomId: room.id,
+          roomId: entry.roomId,
           date: textToDateColumn(entry.date),
           purpose: entry.purpose,
           note: entry.note,

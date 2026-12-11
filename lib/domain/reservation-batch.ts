@@ -4,13 +4,16 @@ import type { SlotNo } from "./periods";
 import { normalizeInput, reservationInputSchema } from "./reservation-core";
 import { formatDate, isSchoolDate } from "./school-date";
 
-// 予約を、まとめて申請する (2026-12-10)。1 件 = 日付・枠・用途・備考。教室(と、代理入力の依頼者)は、
-// 全部の件で共通。1 件でも確認に通らなければ、全部断る。古い形(日付 1 つ)も、そのまま受ける。I/O はしない。
+// 予約を、まとめて申請する (2026-12-10)。1 件 = 教室・日付・枠・用途・備考(2026-12-11: 教室は件ごと。
+// 代理入力の依頼者は、全部の件で共通)。1 件でも確認に通らなければ、全部断る。古い形(日付 1 つ。教室は
+// 全体で 1 つ)も、そのまま受ける。I/O はしない。
 
 /** 1 回にまとめて申請できる件数 */
 export const MAX_RESERVATION_ENTRIES = 10;
 
 const entrySchema = z.object({
+  // 件ごとの教室。ないときは、全体の roomId を使う(古い形と、教室が 1 つの送り方)
+  roomId: z.string().max(64).optional(),
   date: z.string().refine(isSchoolDate),
   slots: z.array(z.coerce.number().int().min(1).max(8)).max(8),
   purpose: z.string().max(20),
@@ -18,7 +21,7 @@ const entrySchema = z.object({
 });
 
 const batchSchema = z.object({
-  roomId: z.string().max(64),
+  roomId: z.string().max(64).optional(),
   entries: z.array(entrySchema).min(1).max(MAX_RESERVATION_ENTRIES),
 });
 
@@ -30,13 +33,14 @@ const proxyBatchSchema = batchSchema.extend(requesterFields);
 const proxySingleSchema = reservationInputSchema.extend(requesterFields);
 
 export type BatchEntry = {
+  roomId: string;
   date: string;
   slots: SlotNo[];
   purpose: string;
   note: string;
 };
 
-export type BatchInput = { roomId: string; entries: BatchEntry[] };
+export type BatchInput = { entries: BatchEntry[] };
 
 export type ProxyBatchInput = BatchInput & {
   requesterId?: string;
@@ -49,63 +53,65 @@ const hasEntries = (raw: unknown): boolean =>
   !Array.isArray(raw) &&
   Object.hasOwn(raw, "entries");
 
-/** 前後の空白を取り、枠を小さい順・重ならない形にする。 */
+/** 前後の空白を取り、枠を小さい順・重ならない形にする。件に教室がなければ全体の教室を使う。どちらもなければ null。 */
 function normalizeEntries(
-  roomId: string,
+  defaultRoomId: string | undefined,
   entries: readonly z.infer<typeof entrySchema>[],
-): BatchEntry[] {
-  return entries.map((entry) => {
+): BatchEntry[] | null {
+  const result: BatchEntry[] = [];
+  for (const entry of entries) {
+    const roomId = entry.roomId ?? defaultRoomId;
+    if (roomId === undefined) return null;
     const { date, slots, purpose, note } = normalizeInput({
-      roomId,
       ...entry,
+      roomId,
     });
-    return { date, slots, purpose, note };
-  });
+    result.push({ roomId, date, slots, purpose, note });
+  }
+  return result;
 }
 
-/** 申請の本文を読む。`entries`(最大 10 件)の形と、古い形(`date`・`slots` など 1 件)の、どちらも。読めなければ null。 */
+/** 申請の本文を読む。`entries`(最大 10 件。件ごとに roomId)の形と、古い形(`roomId`・`date`・`slots` など 1 件)の、どちらも。読めなければ null。 */
 export function parseApplyBatch(raw: unknown): BatchInput | null {
   if (hasEntries(raw)) {
     const parsed = batchSchema.safeParse(raw);
-    return parsed.success
-      ? {
-          roomId: parsed.data.roomId,
-          entries: normalizeEntries(parsed.data.roomId, parsed.data.entries),
-        }
-      : null;
+    if (!parsed.success) return null;
+    const entries = normalizeEntries(parsed.data.roomId, parsed.data.entries);
+    return entries === null ? null : { entries };
   }
   const parsed = reservationInputSchema.safeParse(raw);
   if (!parsed.success) return null;
-  return {
-    roomId: parsed.data.roomId,
-    entries: normalizeEntries(parsed.data.roomId, [parsed.data]),
-  };
+  const entries = normalizeEntries(parsed.data.roomId, [parsed.data]);
+  return entries === null ? null : { entries };
 }
 
 /** 代理入力の本文。依頼者は、全部の件で共通。 */
 export function parseProxyBatch(raw: unknown): ProxyBatchInput | null {
   if (hasEntries(raw)) {
     const parsed = proxyBatchSchema.safeParse(raw);
-    return parsed.success
-      ? {
-          roomId: parsed.data.roomId,
-          entries: normalizeEntries(parsed.data.roomId, parsed.data.entries),
+    if (!parsed.success) return null;
+    const entries = normalizeEntries(parsed.data.roomId, parsed.data.entries);
+    return entries === null
+      ? null
+      : {
+          entries,
           requesterId: parsed.data.requesterId,
           requesterName: parsed.data.requesterName,
-        }
-      : null;
+        };
   }
   const parsed = proxySingleSchema.safeParse(raw);
   if (!parsed.success) return null;
-  return {
-    roomId: parsed.data.roomId,
-    entries: normalizeEntries(parsed.data.roomId, [parsed.data]),
-    requesterId: parsed.data.requesterId,
-    requesterName: parsed.data.requesterName,
-  };
+  const entries = normalizeEntries(parsed.data.roomId, [parsed.data]);
+  return entries === null
+    ? null
+    : {
+        entries,
+        requesterId: parsed.data.requesterId,
+        requesterName: parsed.data.requesterName,
+      };
 }
 
-/** 同じ日で、枠が重なる 2 件の組(0 から数えた番号。小さい方が先)。 */
+/** 同じ教室・同じ日で、枠が重なる 2 件の組(0 から数えた番号。小さい方が先)。 */
 export function overlappingEntries(
   entries: readonly BatchEntry[],
 ): [number, number][] {
@@ -113,6 +119,7 @@ export function overlappingEntries(
   for (let a = 0; a < entries.length; a += 1) {
     for (let b = a + 1; b < entries.length; b += 1) {
       if (
+        entries[a].roomId === entries[b].roomId &&
         entries[a].date === entries[b].date &&
         entries[a].slots.some((slot) => entries[b].slots.includes(slot))
       ) {
@@ -123,17 +130,20 @@ export function overlappingEntries(
   return pairs;
 }
 
-/** 2 件以上のときは、どの件のことかを、文の前に付ける: 「2件目(12/10(木)): …」。1 件だけなら、そのまま。 */
+/**
+ * 2 件以上のときは、どの件のことかを、文の前に付ける: 「2件目(12/10(木)): …」。1 件だけなら、そのまま。
+ * 教室名を渡したとき(教室が複数のとき)は、「2件目(302 12/10(木)): …」。
+ */
 export function withEntryPrefix(
   message: string,
   index: number,
   total: number,
   date: string,
   today: string,
+  roomName?: string,
 ): string {
-  return total > 1
-    ? `${index + 1}件目(${formatDate(date, today)}): ${message}`
-    : message;
+  const label = `${roomName ? `${roomName} ` : ""}${formatDate(date, today)}`;
+  return total > 1 ? `${index + 1}件目(${label}): ${message}` : message;
 }
 
 export const overlapMessage = (a: number, b: number) =>
@@ -161,6 +171,7 @@ export const ISSUE_FIELD: Record<string, IssueField> = {
 
 /** いまの入力欄の内容。枠を 1 つも選んでいなければ「空」(null)。枠は小さい順、用途・備考は前後の空白を取る。 */
 export function currentEntry(input: {
+  roomId: string;
   date: string;
   slots: Iterable<number>;
   purpose: string;
@@ -169,6 +180,7 @@ export function currentEntry(input: {
   const slots = [...new Set(input.slots)].sort((a, b) => a - b) as SlotNo[];
   if (slots.length === 0) return null;
   return {
+    roomId: input.roomId,
     date: input.date,
     slots,
     purpose: input.purpose.trim(),
@@ -178,12 +190,13 @@ export function currentEntry(input: {
 
 /**
  * 入力欄の内容を、いまの 1 件として数えるか。「次の予約へ」のあと、枠と日付は入力欄に残る(用途と備考は空)。
- * 一覧の最後の予約と同じ日付・同じ枠で、用途も備考も空のままなら、まだ次の予約を入れていないので、数えない(null)。
+ * 一覧の最後の予約と同じ教室・日付・枠で、用途も備考も空のままなら、まだ次の予約を入れていないので、数えない(null)。
  * 日付・枠を変えるか、用途か備考を入れたら、数える。
  */
 export function pendingEntry(
   staged: readonly BatchEntry[],
   input: {
+    roomId: string;
     date: string;
     slots: Iterable<number>;
     purpose: string;
@@ -197,6 +210,7 @@ export function pendingEntry(
     last !== undefined &&
     entry.purpose === "" &&
     entry.note === "" &&
+    last.roomId === entry.roomId &&
     last.date === entry.date &&
     last.slots.length === entry.slots.length &&
     last.slots.every((n, i) => n === entry.slots[i])

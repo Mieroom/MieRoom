@@ -200,6 +200,7 @@ export function ReservationForm({
 
   /** いまの入力欄の内容(枠を選んでいなければ、入力欄は「空」)。 */
   const current = pendingEntry(staged, {
+    roomId: roomId ?? "",
     date,
     slots: chosen,
     purpose,
