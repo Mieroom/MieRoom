@@ -354,7 +354,7 @@ function MonthBand({
                 return (
                   <td
                     key={day.date}
-                    className={`whitespace-normal border-b border-l border-line px-0.5 py-1 text-center align-middle text-[11px] leading-tight [@media_screen_and_(min-height:830px)_and_(max-height:899px)]:py-2 [@media_screen_and_(min-height:900px)_and_(max-height:949px)]:py-3 [@media_screen_and_(min-height:950px)]:py-3.5 [@media_screen_and_(min-height:950px)]:text-xs ${
+                    className={`h-[52px] whitespace-normal print:h-auto border-b border-l border-line px-0.5 py-1 text-center align-middle text-[11px] leading-tight [@media_screen_and_(min-height:830px)_and_(max-height:899px)]:h-[58px] [@media_screen_and_(min-height:830px)_and_(max-height:899px)]:py-2 [@media_screen_and_(min-height:900px)_and_(max-height:949px)]:h-[66px] [@media_screen_and_(min-height:900px)_and_(max-height:949px)]:py-3 [@media_screen_and_(min-height:950px)]:h-[74px] [@media_screen_and_(min-height:950px)]:py-3.5 [@media_screen_and_(min-height:950px)]:text-xs ${
                       day.date === today ? "bg-[#f2f5ff]" : ""
                     }`}
                   >
