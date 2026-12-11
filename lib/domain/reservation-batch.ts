@@ -236,6 +236,22 @@ export function canAddToList(
   return current !== null && stagedCount < MAX_RESERVATION_ENTRIES;
 }
 
+/**
+ * 「次の予約へ」を押せるか。S04 でチェックして来たとき(pickCount > 0)は、選んだ件数までしか登録できない:
+ * まだ入力していない件(queueCount)があれば、次の件を出すので押せる。なければ、一覧といまの入力で、選んだ件数に
+ * 達したら押せない(申請・保存だけ)。チェックなしで開いたとき(pickCount = 0)は、これまでどおり(上限 10 件まで)。
+ */
+export function canGoNext(input: {
+  stagedCount: number;
+  current: BatchEntry | null;
+  queueCount: number;
+  pickCount: number;
+}): boolean {
+  if (!canAddToList(input.stagedCount, input.current)) return false;
+  if (input.pickCount <= 0 || input.queueCount > 0) return true;
+  return input.stagedCount + 1 < input.pickCount;
+}
+
 /** 一覧から、1 件消す(範囲外の番号なら、何も消さない)。元の配列は変えない。 */
 export function removeEntry(
   staged: readonly BatchEntry[],

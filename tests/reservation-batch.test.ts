@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_RESERVATION_ENTRIES,
   canAddToList,
+  canGoNext,
   currentEntry,
   pendingEntry,
   entriesToSend,
@@ -322,6 +323,39 @@ describe("入力中の予約(一覧と、入力欄)", () => {
     expect(canAddToList(10, now)).toBe(false);
     expect(canAddToList(0, null)).toBe(false);
     expect(canAddToList(MAX_RESERVATION_ENTRIES - 1, now)).toBe(true);
+  });
+
+  it("S04 でチェックして来たとき、「次の予約へ」は、選んだ件数までしか押せない。チェックなしなら、これまでどおり", () => {
+    const now = e("2026-12-15", 2);
+    const go = (
+      stagedCount: number,
+      queueCount: number,
+      pickCount: number,
+      current = now,
+    ) => canGoNext({ stagedCount, current, queueCount, pickCount });
+    // 2 件選んで来た: 1 件目の入力中(あと 1 件ある)は押せる。最後の件(2 件目)の入力中は押せない
+    expect(go(0, 1, 2)).toBe(true);
+    expect(go(1, 0, 2)).toBe(false);
+    // 1 件だけ選んで来た: 最初から押せない
+    expect(go(0, 0, 1)).toBe(false);
+    // 3 件: 2 件目の入力中は押せる、3 件目は押せない
+    expect(go(1, 1, 3)).toBe(true);
+    expect(go(2, 0, 3)).toBe(false);
+    // まだ入力していない件があるときは、件数に達して見えても、次の件を出すために押せる(念のため)
+    expect(go(2, 1, 2)).toBe(true);
+    // × で一覧から外すと、外した分だけ足せる
+    expect(go(0, 0, 2)).toBe(true);
+    // チェックなし(0): 上限 10 件まで、押せる
+    expect(go(0, 0, 0)).toBe(true);
+    expect(go(9, 0, 0)).toBe(true);
+    expect(go(10, 0, 0)).toBe(false);
+    // 入力欄が空なら、どのときも押せない
+    expect(
+      canGoNext({ stagedCount: 0, current: null, queueCount: 1, pickCount: 2 }),
+    ).toBe(false);
+    expect(
+      canGoNext({ stagedCount: 0, current: null, queueCount: 0, pickCount: 0 }),
+    ).toBe(false);
   });
 
   it("× で 1 件消す: 指した番号だけ。範囲外は何も消さない。元の一覧は変えない", () => {

@@ -19,7 +19,7 @@ import { SLOTS, type SlotNo } from "@/lib/domain/periods";
 import {
   ISSUE_FIELD,
   MAX_RESERVATION_ENTRIES,
-  canAddToList,
+  canGoNext,
   pendingEntry,
   entriesToSend,
   overlapMessage,
@@ -139,6 +139,7 @@ export function ReservationForm({
   windows,
   slotNos,
   initialQueue,
+  pickCount,
   droppedSlots,
   submitLabel,
   applicantLabel,
@@ -159,6 +160,8 @@ export function ReservationForm({
   slotNos: SlotNo[];
   /** S04 で選んだ、最初の件のあとの件(入力欄に出す順)。 */
   initialQueue: Run[];
+  /** S04 でチェックして来た件数(0 = チェックなしで開いた)。チェックして来たときは、この件数までしか登録できない。 */
+  pickCount: number;
   /** S04 で選んだ枠のうち、いまは選べなくなって外した数 */
   droppedSlots: number;
   submitLabel: string;
@@ -218,6 +221,15 @@ export function ReservationForm({
     note,
   });
   const total = staged.length + (current ? 1 : 0);
+  const canNext = canGoNext({
+    stagedCount: staged.length,
+    current,
+    queueCount: queue.length,
+    pickCount,
+  });
+  // S04 でチェックして来て、選んだ件数に達した(「次の予約へ」は押せない。申請・保存だけ)
+  const pickLimitReached =
+    pickCount > 0 && queue.length === 0 && staged.length + 1 >= pickCount;
   // 画面に出す件数: S04 で選んで、まだ入力していない件も入れる(申請は、全部入力してから)。
   const shown = total + queue.length;
 
@@ -288,9 +300,8 @@ export function ReservationForm({
 
   /** 「次の予約へ」: いまの内容を確かめて、一覧に足す。S04 の次の件があればそれを出し、なければ枠と用途・備考を空にする(教室・日付は残す)。 */
   const addToList = () => {
-    if (busy || current === null || !canAddToList(staged.length, current)) {
-      return;
-    }
+    if (busy || !canNext) return;
+    if (current === null) return;
     const found = localIssues([...staged, current]).filter(
       // 追加するのは、いまの内容。確認は、いまの内容についてだけ見せる。
       (issue) => (issue.entry ?? 0) === staged.length || staged.length === 0,
@@ -664,9 +675,7 @@ export function ReservationForm({
           <FormActions>
             <Button
               type="button"
-              disabled={
-                busy || roomId === "" || !canAddToList(staged.length, current)
-              }
+              disabled={busy || roomId === "" || !canNext}
               onClick={addToList}
             >
               次の予約へ
@@ -685,6 +694,13 @@ export function ReservationForm({
             <p className="text-[11px] text-muted">
               S04 で選んだ予約が、あと{queue.length}
               件あります。「次の予約へ」で入力を続けるか、×で外すと、申請できます。
+            </p>
+          )}
+          {pickLimitReached && (
+            <p className="text-[11px] text-muted">
+              S04 で選んだ{pickCount}
+              件です。続けて予約するときは、登録のあと、もう一度 S04
+              から選んでください。
             </p>
           )}
           {staged.length >= MAX_RESERVATION_ENTRIES && (

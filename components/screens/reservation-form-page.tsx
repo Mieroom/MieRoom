@@ -73,6 +73,7 @@ export async function ReservationFormPage({
       windows={windows}
       slotNos={first ? first.slots : parseSlotNos(params.slot)}
       queue={queue.slice(1)}
+      pickCount={queue.length}
       droppedSlots={dropped}
       basePath={basePath}
       applicantName={user?.name}

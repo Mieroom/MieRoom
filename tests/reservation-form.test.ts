@@ -33,6 +33,7 @@ const render = (over: Record<string, unknown> = {}) =>
       windows: { r1: { [DATE]: { 3: lesson, 4: lesson } }, r2: {} },
       slotNos: [],
       initialQueue: [],
+      pickCount: 0,
       droppedSlots: 0,
       submitLabel: "申請する",
       applicantLabel: "山田 太郎",
@@ -159,5 +160,40 @@ describe("ReservationForm: S04 で選んだ予約(複数の教室・日付。202
       (m) => m[0],
     );
     expect(boxes.filter((b) => b.includes("disabled"))).toHaveLength(0);
+  });
+});
+
+describe("ReservationForm: S04 でチェックして来たときの件数 (2026-12-11)", () => {
+  // Tailwind のクラス名(disabled:opacity-50 など)と区別するため、属性(disabled="")だけを見る。
+  const isDisabled = (tag: string) => /\sdisabled=""/.test(tag);
+  const nextButton = (html: string) =>
+    html.match(/<button[^>]*>次の予約へ<\/button>/)?.[0] ?? "";
+  const submitButton = (html: string) =>
+    html.match(/<button[^>]*type="submit"[^>]*>/)?.[0] ?? "";
+
+  it("1 件だけ選んで来た(次の件なし)ときは、「次の予約へ」は押せず、案内が出る。申請は押せる", () => {
+    const html = render({ slotNos: [1], pickCount: 1 });
+    expect(nextButton(html)).not.toBe("");
+    expect(isDisabled(nextButton(html))).toBe(true);
+    expect(html).toContain("もう一度 S04");
+    expect(isDisabled(submitButton(html))).toBe(false);
+  });
+
+  it("2 件選んで来て、まだ次の件があるときは、「次の予約へ」を押せる。申請は、全部入力するまで押せない", () => {
+    const html = render({
+      slotNos: [1],
+      pickCount: 2,
+      initialQueue: [{ roomId: "r2", date: DATE, slots: [5] }],
+    });
+    expect(nextButton(html)).not.toBe("");
+    expect(isDisabled(nextButton(html))).toBe(false);
+    expect(html).not.toContain("もう一度 S04");
+    expect(isDisabled(submitButton(html))).toBe(true);
+  });
+
+  it("チェックなしで開いたときは、枠を選んでいれば「次の予約へ」を押せる。案内は出ない", () => {
+    const html = render({ slotNos: [1], pickCount: 0 });
+    expect(isDisabled(nextButton(html))).toBe(false);
+    expect(html).not.toContain("もう一度 S04");
   });
 });

@@ -18,6 +18,7 @@ export function ReservationFormView({
   windows,
   slotNos,
   queue = [],
+  pickCount = 0,
   droppedSlots = 0,
   basePath,
   applicantName,
@@ -35,6 +36,8 @@ export function ReservationFormView({
   slotNos: SlotNo[];
   /** S04 で選んだ、入力欄に出す件のあとの件(用途はまだない。順に入力欄に出る) */
   queue?: Run[];
+  /** S04 でチェックして来た件数(0 = チェックなしで開いた) */
+  pickCount?: number;
   /** S04 で選んだ枠のうち、いまは選べなくなって外した数 */
   droppedSlots?: number;
   basePath: string;
@@ -66,6 +69,7 @@ export function ReservationFormView({
         windows={windows}
         slotNos={slotNos}
         initialQueue={queue}
+        pickCount={pickCount}
         droppedSlots={droppedSlots}
         submitLabel={mode === "apply" ? "申請する" : "保存する"}
         applicantLabel={applicantName ?? "ログイン中の人"}

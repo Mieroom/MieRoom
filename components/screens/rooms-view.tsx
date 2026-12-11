@@ -48,7 +48,7 @@ export function RoomsView({
         {/* 前の日 / 日付 / 次の日: one row on every width. The date field takes the rest. */}
         <Form
           action={basePath}
-          className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 sm:w-auto sm:grid-cols-[auto_11rem_auto]"
+          className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 sm:w-auto sm:grid-cols-[auto_11rem_auto_auto]"
         >
           {neighbors.prev ? (
             <LinkButton
@@ -85,6 +85,19 @@ export function RoomsView({
             <Button size="sm" className="min-h-[38px]!" disabled>
               次の日
             </Button>
+          )}
+          {date === today ? (
+            <Button size="sm" className="min-h-[38px]!" disabled>
+              今日
+            </Button>
+          ) : (
+            <LinkButton
+              size="sm"
+              className="min-h-[38px]!"
+              href={withQuery(basePath, { date: today })}
+            >
+              今日
+            </LinkButton>
           )}
           <noscript>
             <button type="submit">表示</button>

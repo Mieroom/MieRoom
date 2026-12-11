@@ -656,6 +656,7 @@ export function sampleFor(
                   : [3]
             }
             queue={queue.slice(1)}
+            pickCount={queue.length}
             droppedSlots={dropped}
             basePath={base}
             applicantName="山田 太郎"
