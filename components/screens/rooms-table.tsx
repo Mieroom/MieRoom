@@ -129,16 +129,18 @@ export function RoomsTable({
       )}
       <TableWrap tableClassName="table-fixed">
         <colgroup>
-          <col className="w-[112px] sm:w-[150px]" />
+          <col className="w-16 sm:w-[150px]" />
           {SLOTS.map((slot) => (
-            <col key={slot.no} className="w-[104px]" />
+            <col key={slot.no} className="w-24 sm:w-[104px]" />
           ))}
         </colgroup>
         <thead>
           <tr>
-            <Th stickyLeft>教室</Th>
+            <Th stickyLeft className="max-sm:px-2!">
+              教室
+            </Th>
             {SLOTS.map((slot) => (
-              <Th key={slot.no}>
+              <Th key={slot.no} className="max-sm:px-2!">
                 {slot.label}
                 <span className="mt-0.5 block font-normal">
                   {slot.start}-{slot.end}
@@ -152,7 +154,7 @@ export function RoomsTable({
             const mine = picks[pickKey(room.id, date)] ?? [];
             return (
               <tr key={room.id}>
-                <Td stickyLeft className="whitespace-normal">
+                <Td stickyLeft className="whitespace-normal max-sm:px-2!">
                   <strong>{room.name}</strong>
                   {room.building && <SubText>{room.building}</SubText>}
                 </Td>
@@ -164,13 +166,13 @@ export function RoomsTable({
                     <Td
                       key={slot.no}
                       // 選べない枠は、グレー(バッジの色と文字はそのまま)。選んだ枠は、薄い色。
-                      className={
+                      className={`max-sm:px-2! ${
                         !selectable
                           ? "bg-[#e6e9f0]"
                           : isChecked
                             ? "bg-brand-tint"
                             : ""
-                      }
+                      }`}
                     >
                       {selectable ? (
                         <div className="flex flex-col items-start gap-1">
