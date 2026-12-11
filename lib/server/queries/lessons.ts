@@ -136,13 +136,12 @@ export async function loadMonthStates(
 export const NO_STATES: MonthStates = new Map();
 
 /**
- * The days of S03, for one class or for one teacher (all classes). A day is 入力済み when
- * the class has it (R3-7); for a teacher, when any class has it, so the lessons that are
- * known are shown.
+ * The days of S03 for one class. A day is 入力済み when the class has it (R3-7). (The filter by
+ * 講師, which showed one teacher's lessons across all classes, was taken away on 2026-12-10.)
  */
 export async function loadTimetableDays(
   dates: string[],
-  filter: { classId: string | null; teacherId: string | null },
+  classId: string | null,
 ): Promise<TimetableDay[]> {
   const db = getDb();
   const [from, to] = [dates[0], dates[dates.length - 1]];
@@ -151,31 +150,11 @@ export async function loadTimetableDays(
     lte: textToDateColumn(to),
   };
   const months = monthsAround(dates);
-  const closures = await listClosuresForClass(
-    from,
-    to,
-    filter.teacherId === null ? filter.classId : null,
-  );
+  const closures = await listClosuresForClass(from, to, classId);
 
   let rows: LessonRow[] = [];
   let entered: (date: string) => boolean = () => false;
-  if (filter.teacherId !== null) {
-    const [found, states] = await Promise.all([
-      db.lesson.findMany({
-        where: {
-          date: between,
-          teachers: { some: { teacherId: filter.teacherId } },
-        },
-        select: LESSON_COLUMNS,
-        orderBy: { startMinutes: "asc" },
-      }),
-      loadMonthStates(null, months),
-    ]);
-    rows = found;
-    entered = (date) =>
-      [...states.values()].some((classStates) => isEntered(date, classStates));
-  } else if (filter.classId !== null) {
-    const classId = filter.classId;
+  if (classId !== null) {
     const [found, states] = await Promise.all([
       db.lesson.findMany({
         where: { classId, date: between },
@@ -188,14 +167,13 @@ export async function loadTimetableDays(
     entered = (date) => isEntered(date, states.get(classId) ?? NO_STATES);
   }
 
-  const withClassName = filter.teacherId !== null;
   return dates.map((date) => ({
     date,
     entered: entered(date),
     closures: closureNamesOn(date, closures),
     lessons: rows
       .filter((row) => dateColumnToText(row.date) === date)
-      .map((row) => toView(row, withClassName)),
+      .map((row) => toView(row, false)),
   }));
 }
 

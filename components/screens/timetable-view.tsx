@@ -1,12 +1,9 @@
-import Form from "next/form";
 import Link from "next/link";
 import {
   MyClassSelect,
   type ClassOption,
 } from "@/components/shell/my-class-select";
-import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { LinkButton } from "@/components/ui/button";
-import { filterSelectClass } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import {
   Badge,
@@ -482,8 +479,6 @@ export function TimetableView({
   classes,
   selectedClassId,
   todayFiscalYear,
-  teachers,
-  selectedTeacherId,
   canChange,
   basePath = "/timetable",
   changeBasePath = "/teacher/lessons",
@@ -497,8 +492,6 @@ export function TimetableView({
   classes: ClassOption[];
   selectedClassId: string | null;
   todayFiscalYear: number;
-  teachers: { id: string; name: string }[];
-  selectedTeacherId: string | null;
   canChange: boolean;
   basePath?: string;
   /** Where S14 lives: `${changeBasePath}/${lesson id}`. */
@@ -506,10 +499,7 @@ export function TimetableView({
   /** Where 「授業を足す」 goes. Left out until the screen exists. */
   addHref?: string | null;
 }) {
-  const scope = {
-    class: selectedClassId,
-    teacher: selectedTeacherId,
-  };
+  const scope = { class: selectedClassId };
   const isDay = mode === "day";
   // The month table is what opens by default, so only the day view names itself in the URL.
   const hrefFor = (next: { view?: TimetableMode; date?: string }) =>
@@ -521,13 +511,11 @@ export function TimetableView({
   const month = monthOf(date);
   const previous = isDay ? addDays(date, -1) : `${addMonths(month, -1)}-01`;
   const following = isDay ? addDays(date, 1) : `${addMonths(month, 1)}-01`;
-  const subject = selectedTeacherId
-    ? teachers.find((item) => item.id === selectedTeacherId)?.name
-    : classes.find((item) => item.id === selectedClassId)?.name;
+  const subject = classes.find((item) => item.id === selectedClassId)?.name;
   /** The day or the month on screen. */
   const shown = isDay ? formatLongDate(date) : formatMonth(month);
   const closures = isDay ? (days[0]?.closures ?? []) : [];
-  // Phones: a full row each (the day or month with 前・次, then 講師, 自分のクラス). From sm the groups sit inline and wrap.
+  // Phones: a full row each (the day or month with 前・次, then 自分のクラス). From sm the groups sit inline and wrap.
   const group = "w-full sm:w-auto print:hidden";
   const step = "flex-1 sm:flex-none";
 
@@ -581,41 +569,11 @@ export function TimetableView({
             {isDay ? "今日" : "今月"}
           </LinkButton>
         </div>
-        <Form
-          action={basePath}
-          className={`flex items-center gap-2 sm:gap-2.5 ${group}`}
-        >
-          {isDay && <input type="hidden" name="view" value="day" />}
-          {selectedClassId && !selectedTeacherId && (
-            <input type="hidden" name="class" value={selectedClassId} />
-          )}
-          {/* The day or month on screen stays when the teacher changes. It is chosen with
-              前・次 and the dates of the month, not typed in. */}
-          <input type="hidden" name="date" value={date} />
-          <AutoSubmitSelect
-            key={selectedTeacherId ?? "none"}
-            className={`${filterSelectClass} w-full min-w-0 sm:w-auto`}
-            name="teacher"
-            defaultValue={selectedTeacherId ?? ""}
-            aria-label="講師で絞る"
-          >
-            <option value="">講師で絞らない</option>
-            {teachers.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </AutoSubmitSelect>
-          <noscript>
-            <button type="submit">表示</button>
-          </noscript>
-        </Form>
         <div className={`${group} sm:ml-auto`}>
           <MyClassSelect
             classes={classes}
-            selectedId={selectedTeacherId ? null : selectedClassId}
+            selectedId={selectedClassId}
             todayFiscalYear={todayFiscalYear}
-            emptyLabel={selectedTeacherId ? "(講師で表示中)" : undefined}
           />
         </div>
       </div>

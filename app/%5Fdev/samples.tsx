@@ -481,7 +481,6 @@ export function sampleFor(
       const date = isSchoolDate(requestedDate) ? requestedDate : today;
       const mode: TimetableMode = one(params.view) === "day" ? "day" : "month";
       const dates = mode === "day" ? [date] : monthDates(monthOf(date));
-      const teacher = TEACHERS.find((item) => item.id === one(params.teacher));
       return {
         menuId: "s03",
         element: (
@@ -493,14 +492,10 @@ export function sampleFor(
             days={dates.map((item) => dayOf(item, today))}
             classes={CLASSES}
             selectedClassId={
-              teacher
-                ? null
-                : (CLASSES.find((item) => item.id === one(params.class))?.id ??
-                  CLASSES[0].id)
+              CLASSES.find((item) => item.id === one(params.class))?.id ??
+              CLASSES[0].id
             }
             todayFiscalYear={year}
-            teachers={TEACHERS}
-            selectedTeacherId={teacher?.id ?? null}
             canChange={role !== "student"}
             basePath={base}
             changeBasePath="/_dev/s14"

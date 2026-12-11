@@ -30,7 +30,7 @@ export type TeacherRow = {
  * 使い方が中心なので。部品 (teacher-search.tsx) と、サーバー側の処理 (URL の ?q= で絞る、ミニゲームの合言葉で
  * ゲームへ移る) は、残している。出さない間も、URL の ?q= は使える (アドレスを直接打つ)。
  */
-const SHOW_NAME_FILTER = false;
+const SHOW_NAME_FILTER = true;
 
 // S05 先生一覧
 export function TeachersView({

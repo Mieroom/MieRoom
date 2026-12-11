@@ -80,7 +80,7 @@ export function MyClassSelect({
     // cookie existed). An out-of-date year is cleared below, only when it is used.
     if (stored && stored.fiscalYear === todayFiscalYear) writeCookie(stored);
     else if (!stored) writeCookie(null);
-    if (params.get("class") || params.get("teacher")) return;
+    if (params.get("class")) return;
     if (!stored) return;
     const next = new URLSearchParams(params);
     if (stored.fiscalYear !== todayFiscalYear) {
@@ -108,7 +108,6 @@ export function MyClassSelect({
           const value = event.currentTarget.value;
           const next = new URLSearchParams(params);
           next.delete("notice");
-          next.delete("teacher");
           if (value === "") {
             next.delete("class");
             writeStored(null);

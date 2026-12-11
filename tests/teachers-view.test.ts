@@ -1,13 +1,16 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 import {
   TeachersView,
   type TeacherRow,
 } from "@/components/screens/teachers-view";
 
-// 先生一覧 (S05)。「名前で絞る」の検索欄は、画面に出さない (2026-12-10)。部品とサーバー側の処理は残す
-// (URL の ?q= は使える)。検索欄がないので、?q= で絞っているときは、やめるリンクを出す。
+// 先生一覧 (S05)。「名前で絞る」の検索欄は出す (2026-12-10 に隠し、2026-12-11 に戻した)。
 
 const teachers: TeacherRow[] = [
   {
@@ -29,13 +32,11 @@ const render = (query: string, basePath?: string) =>
     createElement(TeachersView, { teachers, query, basePath, miniGame: true }),
   );
 
-describe("TeachersView: 検索欄を出さない", () => {
-  it("名前で絞る欄(name=q の入力、絞り込みボタン)がない。ミニゲームを遊べる役割でも同じ", () => {
+describe("TeachersView: 検索欄を出す", () => {
+  it("名前で絞る欄(name=q の入力、絞り込みボタン)がある", () => {
     const html = render("");
-    expect(html).not.toMatch(/name="q"/);
-    expect(html).not.toContain("名前で絞る");
-    expect(html).not.toContain("絞り込む");
-    expect(html).not.toContain("<form");
+    expect(html).toMatch(/name="q"/);
+    expect(html).toContain("<form");
   });
 
   it("先生のカードと、☆の固定は出る", () => {
@@ -46,20 +47,9 @@ describe("TeachersView: 検索欄を出さない", () => {
     expect(html).toContain("2人を表示");
   });
 
-  it("?q= がないときは、絞り込みをやめるリンクを出さない", () => {
-    const html = render("");
-    expect(html).not.toContain("絞り込みをやめる");
-    expect(html).not.toContain("で絞り込み中");
-  });
-
-  it("?q= で絞っているときは、何で絞っているかと、やめるリンク(元の一覧へ)を出す", () => {
+  it("検索語が入力欄に入る", () => {
     const html = render("岸", "/teachers");
-    expect(html).toContain("「岸」で絞り込み中");
-    expect(html).toMatch(
-      /<a [^>]*href="\/teachers"[^>]*>絞り込みをやめる<\/a>/,
-    );
-    const other = render("岸", "/_dev/s05");
-    expect(other).toMatch(/href="\/_dev\/s05"/);
+    expect(html).toMatch(/name="q"[^>]*value="岸"|value="岸"[^>]*name="q"/);
   });
 
   it("検索語の特別な文字は、画面で無害になる(タグとして出ない)", () => {

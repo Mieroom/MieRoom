@@ -48,9 +48,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       ? loadHomeLessons(selected.id, today, minutes)
       : ({ kind: "undecided" } as const),
     // 今日の時間割: the same days as S03's day view, for the chosen class only.
-    selected
-      ? loadTimetableDays([today], { classId: selected.id, teacherId: null })
-      : [],
+    selected ? loadTimetableDays([today], selected.id) : [],
     // 先生の位置: ☆を付けた分は、ブラウザが選ぶ。サーバーが渡すのは、名前と位置だけ。
     loadTeacherDirectory(year, ""),
   ]);

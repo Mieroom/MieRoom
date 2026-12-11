@@ -11,10 +11,7 @@ import {
   schoolMinutes,
   schoolToday,
 } from "@/lib/domain/school-date";
-import {
-  listActiveTeachers,
-  listClassesForYear,
-} from "@/lib/server/queries/common";
+import { listClassesForYear } from "@/lib/server/queries/common";
 import { MY_CLASS_COOKIE, pickMyClass } from "@/lib/domain/my-class";
 import { loadTimetableDays } from "@/lib/server/queries/lessons";
 import { hasRole, requireUser } from "@/lib/server/session";
@@ -42,28 +39,22 @@ export default async function TimetablePage({
   // The month opens by default. view=day is one day in detail (a date of the month,
   // or an old link from ホーム). An old view=week link shows the month.
   const mode: TimetableMode = one(params.view) === "day" ? "day" : "month";
-  const [classes, teachers] = await Promise.all([
-    listClassesForYear(fiscalYearOfDate(date)),
-    listActiveTeachers(),
-  ]);
-  const selectedTeacher =
-    teachers.find((item) => item.id === one(params.teacher)) ?? null;
+  const classes = await listClassesForYear(fiscalYearOfDate(date));
   // 自分のクラス: URL の ?class= が先、なければ cookie (検証してから使う)、なければ先頭。
   const fromCookie = pickMyClass(
     (await cookies()).get(MY_CLASS_COOKIE)?.value,
     classes,
     fiscalYearOfDate(today),
   );
-  const selectedClass = selectedTeacher
-    ? null
-    : (classes.find((item) => item.id === one(params.class)) ??
-      classes.find((item) => item.id === fromCookie) ??
-      classes[0] ??
-      null);
-  const days = await loadTimetableDays(datesOf(mode, date), {
-    classId: selectedClass?.id ?? null,
-    teacherId: selectedTeacher?.id ?? null,
-  });
+  const selectedClass =
+    classes.find((item) => item.id === one(params.class)) ??
+    classes.find((item) => item.id === fromCookie) ??
+    classes[0] ??
+    null;
+  const days = await loadTimetableDays(
+    datesOf(mode, date),
+    selectedClass?.id ?? null,
+  );
 
   return (
     <TimetableView
@@ -75,8 +66,6 @@ export default async function TimetablePage({
       classes={classes}
       selectedClassId={selectedClass?.id ?? null}
       todayFiscalYear={fiscalYearOfDate(today)}
-      teachers={teachers}
-      selectedTeacherId={selectedTeacher?.id ?? null}
       canChange={LESSON_CHANGE_READY && hasRole(user, "teacher")}
     />
   );
