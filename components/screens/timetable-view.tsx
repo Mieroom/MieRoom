@@ -222,12 +222,15 @@ function dateHeadTone(day: TimetableDay, today: string): string {
 }
 
 // The month fits one screen (two bands, no page scroll at about 700px of window
-// height and up), so every cell keeps its padding small.
+// height and up), so every cell keeps its padding small. On a tall window (830px, 900px
+// and 950px of height, in three steps that do not overlap: Tailwind orders arbitrary
+// media variants by their text, so overlapping steps would override each other) the padding and the text grow a little, so the two bands fill the screen
+// instead of leaving a blank strip below them (2026-12-11).
 const MONTH_HEAD_CELL =
-  "border-b border-l border-line px-0.5 py-1 text-center text-[11px] font-semibold";
+  "border-b border-l border-line px-0.5 py-1 text-center text-[11px] font-semibold [@media_screen_and_(min-height:830px)_and_(max-height:949px)]:py-1.5 [@media_screen_and_(min-height:950px)]:py-2 [@media_screen_and_(min-height:950px)]:text-xs";
 /** 日付 / 曜日 in the first column. */
 const MONTH_SIDE_HEAD =
-  "border-b border-line bg-[#f6f8fc] px-2.5 py-1 text-left text-[11px] font-semibold text-[#586579] max-xl:sticky max-xl:left-0 max-xl:z-10";
+  "border-b border-line bg-[#f6f8fc] px-2.5 py-1 text-left text-[11px] font-semibold text-[#586579] max-xl:sticky max-xl:left-0 max-xl:z-10 [@media_screen_and_(min-height:830px)_and_(max-height:949px)]:py-1.5 [@media_screen_and_(min-height:950px)]:py-2 [@media_screen_and_(min-height:950px)]:text-xs";
 const VERTICAL_TEXT =
   "inline-block [text-orientation:upright] [writing-mode:vertical-rl]";
 
@@ -328,7 +331,7 @@ function MonthBand({
               {/* The last row has no bottom line: the box draws that edge. */}
               <th
                 scope="row"
-                className={`bg-white px-2.5 py-1 text-left align-middle font-bold text-[#4a576c] max-xl:sticky max-xl:left-0 max-xl:z-10 ${
+                className={`bg-white px-2.5 py-1 text-left align-middle font-bold [@media_screen_and_(min-height:950px)]:text-[13px] text-[#4a576c] max-xl:sticky max-xl:left-0 max-xl:z-10 ${
                   index < PERIODS.length - 1 ? "border-b border-line" : ""
                 }`}
               >
@@ -351,7 +354,7 @@ function MonthBand({
                 return (
                   <td
                     key={day.date}
-                    className={`whitespace-normal border-b border-l border-line px-0.5 py-1 text-center align-middle text-[11px] leading-tight ${
+                    className={`whitespace-normal border-b border-l border-line px-0.5 py-1 text-center align-middle text-[11px] leading-tight [@media_screen_and_(min-height:830px)_and_(max-height:899px)]:py-2 [@media_screen_and_(min-height:900px)_and_(max-height:949px)]:py-3 [@media_screen_and_(min-height:950px)]:py-3.5 [@media_screen_and_(min-height:950px)]:text-xs ${
                       day.date === today ? "bg-[#f2f5ff]" : ""
                     }`}
                   >
