@@ -76,7 +76,7 @@ for (const [role, label] of ROLES) {
             screen.href,
           ).toBeVisible();
           await expect(
-            page.getByRole("link", { name: "ホームへ" }),
+            page.getByRole("link", { name: "ホームへ", exact: true }),
             screen.href,
           ).toBeVisible();
         }
