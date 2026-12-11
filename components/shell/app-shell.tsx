@@ -64,6 +64,11 @@ export function AppShell({
   const bottomBar = role === "student";
   const hrefOf = (item: NavItem) =>
     sampleScreenId ? `/_dev/${item.id}?role=${role}` : item.href;
+  // アイコンと「ミエルーム」は、ホーム(S02)へのリンク
+  const homeItem = sections
+    .flatMap((section) => section.items)
+    .find((item) => item.id === "s02");
+  const homeHref = homeItem ? hrefOf(homeItem) : "/";
   const current: NavItem | null = sampleScreenId
     ? itemById(sampleScreenId)
     : activeItem(pathname);
@@ -111,7 +116,7 @@ export function AppShell({
         }`}
       >
         <div className="shrink-0 px-2 pb-3">
-          <Brand />
+          <Brand href={homeHref} />
         </div>
         {/* Only the menu scrolls. The scroll box has no padding, so the sticky fades
             stick to its real top and bottom edges. Once it has scrolled, a line on
@@ -234,12 +239,16 @@ export function AppShell({
               <Icon name="menu" />
             </button>
           )}
-          <div className="flex min-w-0 items-center gap-2">
+          <Link
+            href={homeHref}
+            aria-label="ミエルーム ホームへ"
+            className="flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          >
             <BrandMark />
             <span className="truncate text-[17px] font-bold tracking-wide text-navy">
               ミエルーム
             </span>
-          </div>
+          </Link>
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <span
               aria-hidden="true"
