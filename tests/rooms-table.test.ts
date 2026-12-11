@@ -54,16 +54,24 @@ const checkboxes = (html: string) =>
   [...html.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)].map((m) => m[0]);
 
 describe("RoomsTable: 空きの枠の下のチェック", () => {
-  it("チェックが出るのは、授業・使用止め以外の枠(空き・仮予約あり・予約済み)", () => {
-    const boxes = checkboxes(render(true));
-    // 101: 授業(3)・使用止め(6)を除く 6 枠(仮予約あり 4・予約済み 5 を含む)。201: 8 枠すべて空き
-    expect(boxes).toHaveLength(6 + 8);
+  it("学生: チェックが出るのは、授業・使用止め・予約済み以外の枠(空き・仮予約あり)", () => {
     const html = render(true);
+    // 101: 空き 1・2・7・8 と、仮予約あり 4 の 5 枠。201: 8 枠すべて空き
+    expect(checkboxes(html)).toHaveLength(5 + 8);
     expect(html).toContain('aria-label="101 1限前半を選ぶ"');
     expect(html).not.toContain('aria-label="101 2限前半を選ぶ"'); // 授業(3)
     expect(html).not.toContain('aria-label="101 3限後半を選ぶ"'); // 使用止め(6)
     expect(html).toContain('aria-label="101 2限後半を選ぶ"'); // 仮予約あり(4)
+    expect(html).not.toContain('aria-label="101 3限前半を選ぶ"'); // 予約済み(5)
+  });
+
+  it("先生・時間割管理者: 授業・使用止め以外の枠に出る。予約済みにも出る", () => {
+    const html = render(true, true);
+    expect(checkboxes(html)).toHaveLength(6 + 8);
     expect(html).toContain('aria-label="101 3限前半を選ぶ"'); // 予約済み(5)
+    expect(html).toContain('aria-label="101 2限後半を選ぶ"'); // 仮予約あり(4)
+    expect(html).not.toContain('aria-label="101 2限前半を選ぶ"'); // 授業(3)
+    expect(html).not.toContain('aria-label="101 3限後半を選ぶ"'); // 使用止め(6)
   });
 
   it("枠の名前つきのチェック(キーボード・読み上げ向け)。最初は、どれもチェックなし", () => {
@@ -80,10 +88,6 @@ describe("RoomsTable: 空きの枠の下のチェック", () => {
     expect(html).not.toContain("選んだ予約");
     expect(html).not.toContain("予約へ");
     expect(html.match(/空き/g)?.length).toBeGreaterThan(0);
-  });
-
-  it("先生・時間割管理者も、同じチェックが出る(行き先の違いは、選んだあとの「予約へ」で出る)", () => {
-    expect(checkboxes(render(true, true))).toHaveLength(14);
   });
 
   it("申請できない日は、チェックを出さない(全部、ただの表示)", () => {

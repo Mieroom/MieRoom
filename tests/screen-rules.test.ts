@@ -22,6 +22,7 @@ import { reserveEntriesHref } from "@/lib/domain/room-select";
 import {
   ALL_FREE,
   initialSlots,
+  isPickable,
   isSelectable,
   slotStatusLabel,
 } from "@/lib/domain/room-status";
@@ -383,6 +384,29 @@ describe("S04 のチェックを出す枠 (S06 で選べる枠と同じ)", () =>
     ] as const) {
       expect(isSelectable(status), status.kind).toBe(false);
     }
+  });
+});
+
+describe("S04 のチェックを出す枠: 学生と、先生・管理者の違い", () => {
+  it("学生は、予約済みを出さない。仮予約あり・空きは出す。授業・使用止めは出さない", () => {
+    expect(isPickable({ kind: "free" }, false)).toBe(true);
+    expect(isPickable({ kind: "pending" }, false)).toBe(true);
+    expect(isPickable({ kind: "reserved" }, false)).toBe(false);
+    expect(isPickable({ kind: "lesson", className: "A" }, false)).toBe(false);
+    expect(isPickable({ kind: "blocked" }, false)).toBe(false);
+  });
+
+  it("先生・管理者は、予約済みも出す(S06 で選べる枠と同じ)。授業・使用止めは出さない", () => {
+    for (const status of [
+      { kind: "free" },
+      { kind: "pending" },
+      { kind: "reserved" },
+    ] as const) {
+      expect(isPickable(status, true), status.kind).toBe(true);
+      expect(isPickable(status, true)).toBe(isSelectable(status));
+    }
+    expect(isPickable({ kind: "lesson", className: "A" }, true)).toBe(false);
+    expect(isPickable({ kind: "blocked" }, true)).toBe(false);
   });
 });
 

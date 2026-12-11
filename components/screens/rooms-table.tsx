@@ -18,7 +18,7 @@ import {
   type Run,
 } from "@/lib/domain/room-picks";
 import { reserveEntriesHref } from "@/lib/domain/room-select";
-import { isSelectable, type RoomRow } from "@/lib/domain/room-status";
+import { isPickable, type RoomRow } from "@/lib/domain/room-status";
 import { addDays, formatDate } from "@/lib/domain/school-date";
 import { readStored, subscribe, writePicks } from "./pick-store";
 import { SlotBadge, SlotStatusDetail } from "./slot-parts";
@@ -158,7 +158,7 @@ export function RoomsTable({
                 </Td>
                 {SLOTS.map((slot) => {
                   const status = room.slots[slot.no];
-                  const selectable = canApply && isSelectable(status);
+                  const selectable = canApply && isPickable(status, canProxy);
                   const isChecked = mine.includes(slot.no);
                   return (
                     <Td

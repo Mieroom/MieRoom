@@ -14,6 +14,14 @@ export const isSelectable = (status: SlotStatus): boolean =>
   status.kind !== "lesson" && status.kind !== "blocked";
 
 /**
+ * S04 の表で、枠の下にチェックを出すか。S06 で選べる枠(isSelectable)のうち、学生には、予約済みを出さない
+ * (承認済みの枠への申請は、まず通らない)。先生・時間割管理者(canProxy)は、合同で使うなど意図して重ねることがあるので、出す。
+ * 学生が URL で直接 S06 を開けば、予約済みの枠も選べる(サーバーの規則 R4-5 は変えない)。
+ */
+export const isPickable = (status: SlotStatus, canProxy: boolean): boolean =>
+  isSelectable(status) && (canProxy || status.kind !== "reserved");
+
+/**
  * S04 でチェックして来たとき (S06・S12): the checked slots stay checked, those that can be reserved only
  * (授業・使用止めの枠は、URL で指定されても選ばない). Each slot once, in order. Otherwise nothing is checked.
  */
