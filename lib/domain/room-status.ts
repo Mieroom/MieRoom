@@ -9,13 +9,9 @@ export type SlotStatus =
   | { kind: "lesson"; className: string }
   | { kind: "blocked" };
 
-/** A slot that can be reserved: everything except 授業 and 使用止め (R4-1; 仮予約あり and 予約済み still take an application). */
+/** A slot that can be reserved: everything except 授業 and 使用止め (R4-1; 仮予約あり and 予約済み still take an application). S04 の「チェックを出す枠」も、これと同じ. */
 export const isSelectable = (status: SlotStatus): boolean =>
   status.kind !== "lesson" && status.kind !== "blocked";
-
-/** The 空き button of S04 (the table): only 空き. 仮予約あり is not a button (it can still be chosen on S06). */
-export const isButtonSlot = (status: SlotStatus): boolean =>
-  status.kind === "free";
 
 /**
  * S04 でチェックして来たとき (S06・S12): the checked slots stay checked, those that can be reserved only

@@ -22,7 +22,7 @@ import { reserveEntriesHref } from "@/lib/domain/room-select";
 import {
   ALL_FREE,
   initialSlots,
-  isButtonSlot,
+  isSelectable,
   slotStatusLabel,
 } from "@/lib/domain/room-status";
 import { activeItem, menuFor } from "@/lib/nav";
@@ -368,16 +368,20 @@ describe("parseSlotNos (S06・S12 の ?slot=)", () => {
   });
 });
 
-describe("S04 の予約ボタン", () => {
-  it("ボタンになるのは「空き」だけ。仮予約あり・予約済み・授業・使用止めは、ボタンにしない", () => {
-    expect(isButtonSlot({ kind: "free" })).toBe(true);
+describe("S04 のチェックを出す枠 (S06 で選べる枠と同じ)", () => {
+  it("空き・仮予約あり・予約済みはチェックできる。授業・使用止めはできない", () => {
     for (const status of [
+      { kind: "free" },
       { kind: "pending" },
       { kind: "reserved" },
+    ] as const) {
+      expect(isSelectable(status), status.kind).toBe(true);
+    }
+    for (const status of [
       { kind: "lesson", className: "A" },
       { kind: "blocked" },
     ] as const) {
-      expect(isButtonSlot(status), status.kind).toBe(false);
+      expect(isSelectable(status), status.kind).toBe(false);
     }
   });
 });
