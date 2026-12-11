@@ -3,6 +3,7 @@ import {
   MAX_RESERVATION_ENTRIES,
   canAddToList,
   currentEntry,
+  pendingEntry,
   entriesToSend,
   removeEntry,
   submitButtonLabel,
@@ -296,5 +297,53 @@ describe("入力中の予約(一覧と、入力欄)", () => {
     expect(submitButtonLabel("申請する", 1)).toBe("申請する");
     expect(submitButtonLabel("申請する", 2)).toBe("申請する(2件)");
     expect(submitButtonLabel("保存する", 10)).toBe("保存する(10件)");
+  });
+});
+
+describe("pendingEntry (「次の予約へ」のあと、枠と日付が残った入力欄)", () => {
+  const last = { date: "2027-01-12", slots: [3, 4], purpose: "自習", note: "" };
+  const input = (
+    o: Partial<{
+      date: string;
+      slots: number[];
+      purpose: string;
+      note: string;
+    }>,
+  ) => ({
+    date: "2027-01-12",
+    slots: [3, 4],
+    purpose: "",
+    note: "",
+    ...o,
+  });
+
+  it("一覧の最後と同じ日付・同じ枠で、用途も備考も空なら、数えない", () => {
+    expect(pendingEntry([last as never], input({}))).toBeNull();
+  });
+  it("日付を変えたら数える", () => {
+    expect(
+      pendingEntry([last as never], input({ date: "2027-01-13" }))?.date,
+    ).toBe("2027-01-13");
+  });
+  it("枠を変えたら数える", () => {
+    expect(pendingEntry([last as never], input({ slots: [3] }))?.slots).toEqual(
+      [3],
+    );
+  });
+  it("用途か備考を入れたら数える(同じ枠なら重なりとして断られる)", () => {
+    expect(
+      pendingEntry([last as never], input({ purpose: "就活" }))?.purpose,
+    ).toBe("就活");
+    expect(pendingEntry([last as never], input({ note: "x" }))?.note).toBe("x");
+  });
+  it("一覧が空のときは、枠があれば数える。枠がなければ数えない", () => {
+    expect(pendingEntry([], input({}))).not.toBeNull();
+    expect(pendingEntry([], input({ slots: [] }))).toBeNull();
+  });
+  it("一覧の最後以外と同じでも、最後と違えば数える", () => {
+    const first = { ...last, slots: [1] };
+    expect(
+      pendingEntry([first as never, last as never], input({ slots: [1] })),
+    ).not.toBeNull();
   });
 });

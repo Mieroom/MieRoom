@@ -20,7 +20,7 @@ import {
   ISSUE_FIELD,
   MAX_RESERVATION_ENTRIES,
   canAddToList,
-  currentEntry,
+  pendingEntry,
   entriesToSend,
   overlapMessage,
   overlappingEntries,
@@ -117,7 +117,8 @@ function entryText(entry: BatchEntry, today: string): string {
 }
 
 // S06 (申請) と S12 (代理入力) の入力。詳細の入力欄は 1 つ。「次の予約へ」で、いまの内容を一覧に追加して、
-// 入力欄を空にする(教室と日付は残す)。一覧の各行の × で、申請する前に消せる。「申請する」で、一覧と入力欄を
+// 用途と備考を空にする(教室・日付・枠は残す。
+// 次は、日付か枠を変えるか、用途を入れる)。一覧の各行の × で、申請する前に消せる。「申請する」で、一覧と入力欄を
 // まとめて送る(最大 10 件。1 件でも確認に通らなければ、全部断る)。1 件だけなら、いままでどおり、そのまま「申請する」。
 // 確認は、サーバーが、全部をもう一度行う。ここで出すのは、手助け。選んだ枠に申請や予約があるときは警告 (MW101、MW102)。
 export function ReservationForm({
@@ -198,7 +199,12 @@ export function ReservationForm({
   ];
 
   /** いまの入力欄の内容(枠を選んでいなければ、入力欄は「空」)。 */
-  const current = currentEntry({ date, slots: chosen, purpose, note });
+  const current = pendingEntry(staged, {
+    date,
+    slots: chosen,
+    purpose,
+    note,
+  });
   const total = staged.length + (current ? 1 : 0);
 
   /** サーバーと同じ規則 (R4-2〜R4-5) で、ブラウザでも先に確かめる(手助け。サーバーがもう一度確かめる)。 */
@@ -239,7 +245,7 @@ export function ReservationForm({
     return found;
   };
 
-  /** 「次の予約へ」: いまの内容を確かめて、一覧に足し、入力欄を空にする(教室と日付は残す)。 */
+  /** 「次の予約へ」: いまの内容を確かめて、一覧に足し、用途と備考を空にする(教室・日付・枠は残す)。 */
   const addToList = () => {
     if (busy || current === null || !canAddToList(staged.length, current)) {
       return;
@@ -254,7 +260,6 @@ export function ReservationForm({
     }
     setIssues([]);
     setStaged([...staged, current]);
-    setChosen(new Set());
     setPurpose("");
     setNote("");
   };
@@ -366,8 +371,14 @@ export function ReservationForm({
               value={date}
               onChange={(event) => {
                 setDate(event.target.value);
-                // 日付が変わると、選んだ枠の状態が変わる。選び直してもらう。
-                setChosen(new Set());
+                // 日付が変わると、枠の状態も変わる。選んだ枠のうち、新しい日でも選べるもの(授業・使用止めでないもの)は残す。
+                setChosen(
+                  new Set(
+                    initialSlots(windowStatuses?.[event.target.value] ?? null, [
+                      ...chosen,
+                    ] as SlotNo[]),
+                  ),
+                );
                 setIssues([]);
               }}
               className={fieldClass}

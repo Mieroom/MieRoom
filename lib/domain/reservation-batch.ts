@@ -176,6 +176,36 @@ export function currentEntry(input: {
   };
 }
 
+/**
+ * 入力欄の内容を、いまの 1 件として数えるか。「次の予約へ」のあと、枠と日付は入力欄に残る(用途と備考は空)。
+ * 一覧の最後の予約と同じ日付・同じ枠で、用途も備考も空のままなら、まだ次の予約を入れていないので、数えない(null)。
+ * 日付・枠を変えるか、用途か備考を入れたら、数える。
+ */
+export function pendingEntry(
+  staged: readonly BatchEntry[],
+  input: {
+    date: string;
+    slots: Iterable<number>;
+    purpose: string;
+    note: string;
+  },
+): BatchEntry | null {
+  const entry = currentEntry(input);
+  if (entry === null) return null;
+  const last = staged[staged.length - 1];
+  if (
+    last !== undefined &&
+    entry.purpose === "" &&
+    entry.note === "" &&
+    last.date === entry.date &&
+    last.slots.length === entry.slots.length &&
+    last.slots.every((n, i) => n === entry.slots[i])
+  ) {
+    return null;
+  }
+  return entry;
+}
+
 /** 送る件: 追加した予約(一覧)の並びのあとに、入力欄の内容(あれば)。 */
 export function entriesToSend(
   staged: readonly BatchEntry[],
