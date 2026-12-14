@@ -1324,3 +1324,56 @@ describe("CSV の読み込み: 検出できなかった境目 (段階 F)", () =>
     });
   });
 });
+
+describe("CSV の読み込み: 対象年月と空白の扱い (変異テストで見逃した所)", () => {
+  const parse = (rows: string[][], head = HEAD) =>
+    parseTimetableFile(enc(csv(rows, head)), MASTERS);
+  const errs = (p: ReturnType<typeof parse>) =>
+    p.issues.filter((i) => i.level === "error").map((i) => i.code);
+  const withMonth = (value: string) => {
+    const rows = goodRows();
+    return rows.map((r) => row(r[1], { 対象年月: value }));
+  };
+
+  it("対象年月は、ちょうど 6 桁の数字だけ。桁が違うもの・前後に文字がついたものは、読めない(ME414)", () => {
+    for (const bad of ["20261", "2026110", "x202611", "202611x", "2026-11"]) {
+      const result = parse(withMonth(bad));
+      expect(errs(result), `対象年月 ${bad}`).toContain("ME414");
+      // 前後に文字がついた値を、年月として読んでしまわない(月が決まらない)
+      expect(result.month, `対象年月 ${bad}`).toBeNull();
+    }
+    const good = parse(withMonth("202611"));
+    expect(errs(good)).toEqual([]);
+    expect(good.month).toBe("2026-11");
+  });
+
+  it("対象年月の月は 01〜12 だけ(00 と 13 は読めない)", () => {
+    for (const bad of ["202600", "202613"]) {
+      expect(errs(parse(withMonth(bad))), `対象年月 ${bad}`).toContain("ME414");
+    }
+    for (const good of ["202601", "202612"]) {
+      const rows = goodRows("2026-01").map((r) =>
+        row(r[1], { 対象年月: good }, "2026-01"),
+      );
+      expect(errs(parse(rows)), `対象年月 ${good}`).not.toContain("ME414");
+    }
+  });
+
+  it("値の途中にある全角スペースは、半角スペース 1 つとして読む(取り除かない)", () => {
+    const rows = goodRows().map((r) => row(r[1], { 科目: "英　語" }));
+    const result = parse(rows);
+    const issue = result.issues.find((i) => i.message.includes("英"));
+    expect(issue?.message).toContain("英 語");
+    expect(issue?.message).not.toContain("英語");
+  });
+
+  it("見出しと値の前後にある全角スペース・改行なしスペースは、取り除いて読む", () => {
+    const head = HEAD.split(",")
+      .map((h) => (h === "科目" ? " 科目　" : h))
+      .join(",");
+    const rows = goodRows().map((r) => row(r[1], { 科目: " 英語　" }));
+    const result = parse(rows, head);
+    expect(errs(result)).toEqual([]);
+    expect(result.parsed?.lessons[0].subject).toBe("英語");
+  });
+});

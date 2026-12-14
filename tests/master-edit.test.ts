@@ -140,6 +140,15 @@ describe("講師の規則", () => {
     ]);
     expect(messages({ displayName: "" })).toEqual([MESSAGES.ME501]);
   });
+  it("どの誤りも、項目名は displayName(画面で、講師の欄に赤く出すため)", () => {
+    for (const displayName of ["", "各担当", "外部講師", "田村、山田"]) {
+      const result = parseTeacher({ displayName });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.errors.map((e) => e.field)).toEqual(["displayName"]);
+      }
+    }
+  });
 });
 
 describe("教科の規則", () => {
@@ -194,6 +203,13 @@ describe("クラスの規則", () => {
       `startYear:${MESSAGES.ME517}`,
     ]);
     expect(errors({ ...input, startYear: "" })).toEqual([
+      `startYear:${MESSAGES.ME501}`,
+    ]);
+    // 項目そのものが送られてこなかったときも、未入力として扱う
+    const withoutStart: Record<string, unknown> = { ...input };
+    delete withoutStart.startYear;
+    expect(errors(withoutStart)).toEqual([`startYear:${MESSAGES.ME501}`]);
+    expect(errors({ ...input, startYear: null })).toEqual([
       `startYear:${MESSAGES.ME501}`,
     ]);
     // ちょうど4桁の数字だけ。5桁・前後に文字がついたものは通さない
