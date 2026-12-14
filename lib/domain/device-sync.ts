@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizeEspMac } from "./device";
+import { hasControl } from "./text";
 
 // 中継 (校内 PC) が 1 分ごとに送る「機器の生存通知」の本文 (外部設計書 14-17)。
 // POST /api/gateway/device-sync。No I/O here.
@@ -46,7 +47,12 @@ export const deviceSyncSchema = z.strictObject({
       z.strictObject({
         // ビーコンの minor は 16 ビット (位置のイベントと同じ)。
         minor: z.number().int().min(0).max(65535),
-        roomId: z.string().min(1).max(64),
+        // NUL などの制御文字が入った ID は、DB が受け付けず 500 になるので、ここで断る (400)。
+        roomId: z
+          .string()
+          .min(1)
+          .max(64)
+          .refine((value) => !hasControl(value)),
       }),
     )
     .max(MAX_SYNC_PRESENT)

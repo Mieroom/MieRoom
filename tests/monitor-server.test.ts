@@ -454,3 +454,20 @@ describe("S27 の入り口 (時間割管理者だけ)", () => {
     expect(JSON.stringify(await failed.json())).not.toMatch(/prisma|exploded/);
   });
 });
+
+describe("モニターの追加: NUL などの制御文字 (DB が受け付けず 500 になっていた)", () => {
+  it("名前の NUL を取って保存する。NUL だけなら、必須 (ME501) で、何も保存しない", async () => {
+    db.monitor.create.mockReset();
+    db.monitor.create.mockResolvedValue({});
+    expect(await addMonitor("玄\u0000関")).toEqual({
+      kind: "done",
+      notice: "MI501",
+    });
+    expect(db.monitor.create.mock.calls[0][0].data.name).toBe("玄関");
+    expect(await addMonitor("\u0000\u0000")).toEqual({
+      kind: "invalid",
+      message: MESSAGES.ME501,
+    });
+    expect(db.monitor.create).toHaveBeenCalledTimes(1);
+  });
+});

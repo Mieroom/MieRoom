@@ -100,6 +100,19 @@ describe("同期の本文(deviceSyncSchema)", () => {
     seenAt: "2026-11-10T01:00:00.000Z",
   });
 
+  it("present の教室 ID に NUL などの制御文字があるものは、受け付けない (DB が NUL を受け付けず 500 になっていた)", () => {
+    const present = (roomId: string) =>
+      deviceSyncSchema.safeParse(
+        body([device()], { present: [{ minor: 12, roomId }] }),
+      ).success;
+    for (const roomId of ["3\u000004", "\u0000", "304\n", "30\t4"]) {
+      expect(present(roomId)).toBe(false);
+    }
+    // 比較: 制御文字のない ID は、いままでどおり
+    expect(present("304")).toBe(true);
+    expect(present("room-102")).toBe(true);
+  });
+
   it("正しい本文を受ける。MAC は大文字にそろう。機器なし・100 台も通る", () => {
     const parsed = deviceSyncSchema.parse(body([device()]));
     expect(parsed.devices[0].senderMac).toBe("02:00:00:00:00:A1");

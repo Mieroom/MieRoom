@@ -3,6 +3,7 @@ import { MESSAGES } from "@/lib/messages";
 import type { SlotNo } from "./periods";
 import { normalizeInput, reservationInputSchema } from "./reservation-core";
 import { formatDate, isSchoolDate } from "./school-date";
+import { stripControl } from "./text";
 
 // 予約を、まとめて申請する (2026-12-10)。1 件 = 教室・日付・枠・用途・備考(2026-12-11: 教室は件ごと。
 // 代理入力の依頼者は、全部の件で共通)。1 件でも確認に通らなければ、全部断る。古い形(日付 1 つ。教室は
@@ -62,9 +63,13 @@ function normalizeEntries(
   for (const entry of entries) {
     const roomId = entry.roomId ?? defaultRoomId;
     if (roomId === undefined) return null;
+    // 備考(自由入力)の NUL などの制御文字は、DB が受け付けず 500 になるので、先に取る (lib/domain/text.ts)。
+    // 用途は、決まった 3 つから選ぶ項目なので、取らない: 「自(NUL)習」が「自習」に化けて通ってはいけない。
+    // そのまま渡して、確認 (ME107) で断る。
     const { date, slots, purpose, note } = normalizeInput({
       ...entry,
       roomId,
+      note: stripControl(entry.note),
     });
     result.push({ roomId, date, slots, purpose, note });
   }

@@ -308,6 +308,28 @@ describe("ファイルの読み取り (ME401〜ME403, ME414〜ME419)", () => {
     ).toEqual(["ME401"]);
   });
 
+  it("ME401: NUL 文字が入っているファイルは、読めない。どの欄に入っていても、ファイル全体を断る(DB が NUL を受け付けず 500 になっていた)", () => {
+    const nul = "\u0000";
+    // 行事名・科目・教室・講師・日付のどこに入っても、同じ
+    const variants: Record<string, string>[] = [
+      { 科目: `文化${nul}の日`, 区分: "休み・行事" },
+      { 科目: `プログラ${nul}ミング` },
+      { 教室: `10${nul}1` },
+      { 講師: `田${nul}村` },
+    ];
+    for (const over of variants) {
+      expect(codes(one(csv(goodRows("2026-11", over))), "error")).toEqual([
+        "ME401",
+      ]);
+    }
+    // 欄の外 (見出しの行) でも、ファイル全体を断る
+    expect(
+      codes(one(csv(goodRows(), HEAD.replace("日付", `日${nul}付`))), "error"),
+    ).toEqual(["ME401"]);
+    // 比較: NUL を含まない同じファイルは、通る
+    expect(codes(one(csv(goodRows())), "error")).toEqual([]);
+  });
+
   it("ME402: 必要な列がない", () => {
     const result = one(
       csv(

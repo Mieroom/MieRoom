@@ -574,3 +574,57 @@ describe("S21 の入り口", () => {
     expect(JSON.stringify(await response.json())).not.toMatch(/postgres|:p@/);
   });
 });
+
+describe("マスタ: NUL などの制御文字 (DB が受け付けず 500 になっていた)", () => {
+  it("教室: 名前・棟・備考の NUL を取る。NUL だけの名前は ME501", () => {
+    expect(
+      parseRoom({
+        name: "3\u00004",
+        building: "A\u0000棟",
+        note: "メ\u0000モ",
+        roomKind: "FREE",
+      }),
+    ).toEqual({
+      ok: true,
+      value: { name: "34", building: "A棟", kind: "FREE", note: "メモ" },
+    });
+    expect(
+      parseRoom({ name: "\u0000", building: "", note: "", roomKind: "FREE" }),
+    ).toMatchObject({
+      ok: false,
+      errors: [{ field: "name", message: MESSAGES.ME501 }],
+    });
+  });
+  it("棟・備考が NUL だけなら、空 (null) として保存する", () => {
+    expect(
+      parseRoom({
+        name: "304",
+        building: "\u0000",
+        note: "\u0000",
+        roomKind: "FREE",
+      }),
+    ).toMatchObject({ ok: true, value: { building: null, note: null } });
+  });
+  it("講師・教科・クラスの名前も、NUL を取る", () => {
+    expect(parseTeacher({ displayName: "田\u0000村" })).toEqual({
+      ok: true,
+      value: { displayName: "田村" },
+    });
+    expect(parseSubject({ name: "英\u0000語" })).toEqual({
+      ok: true,
+      value: { name: "英語" },
+    });
+    expect(
+      parseClass({
+        name: "デ\u0000ザイン科",
+        homeRoomId: ROOM,
+        startYear: "2026",
+        endYear: "",
+      }),
+    ).toMatchObject({ ok: true, value: { name: "デザイン科" } });
+    expect(parseTeacher({ displayName: "\u0000" })).toMatchObject({
+      ok: false,
+    });
+    expect(parseSubject({ name: "\u0000" })).toMatchObject({ ok: false });
+  });
+});

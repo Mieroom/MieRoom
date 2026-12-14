@@ -499,3 +499,28 @@ describe("parseApplyBatch: 件ごとの教室 (2026-12-11)", () => {
     );
   });
 });
+
+describe("申請の本文: NUL などの制御文字 (DB が受け付けず 500 になっていた)", () => {
+  it("備考の NUL は取る。改行は残す", () => {
+    expect(
+      parseApplyBatch({
+        roomId: ROOM,
+        ...entry({ note: "資\u0000料\n持ち物\u0007" }),
+      }),
+    ).toMatchObject({ entries: [{ note: "資料\n持ち物" }] });
+  });
+  it("用途は、選ぶ項目なので、NUL を取らない(「就\\u0000活」を「就活」に化けさせて通さない。確認 ME107 で断る)", () => {
+    expect(
+      parseApplyBatch({ roomId: ROOM, ...entry({ purpose: "就\u0000活" }) }),
+    ).toMatchObject({ entries: [{ purpose: "就\u0000活" }] });
+  });
+  it("まとめて申請 (entries) でも、代理入力でも、同じ", () => {
+    const entries = [entry({ note: "a\u0000b" }), entry({ note: "\u0000" })];
+    expect(parseApplyBatch({ roomId: ROOM, entries })).toMatchObject({
+      entries: [{ note: "ab" }, { note: "" }],
+    });
+    expect(
+      parseProxyBatch({ roomId: ROOM, entries, requesterName: "山田" }),
+    ).toMatchObject({ entries: [{ note: "ab" }, { note: "" }] });
+  });
+});

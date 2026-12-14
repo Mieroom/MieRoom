@@ -1,5 +1,6 @@
 import { MESSAGES } from "@/lib/messages";
 import { clean } from "./access";
+import { stripControl } from "./text";
 
 // マスタの入力の規則 (外部設計書 R5-1〜R5-5, S21). No I/O here: the rules, and the words for them.
 // 前後の空白(半角・全角)は取る。文字数は、全角・半角を問わず1文字と数える (6-3)。
@@ -13,7 +14,7 @@ export type Parsed<T> =
 
 /** Without the spaces around it. A text only; anything else is empty. */
 const text = (value: unknown) =>
-  typeof value === "string" ? value.trim() : "";
+  typeof value === "string" ? stripControl(value).trim() : "";
 const length = (value: string) => [...value].length;
 
 /** Full-width digits to half-width, nothing else (教室名: ツールと同じ。R5-1). */

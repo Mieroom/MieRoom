@@ -26,7 +26,8 @@ const nul = (
   expected: EXPECTED,
   specStatus: "条件付き" as const,
   review: null,
-  issues: [99],
+  // 2026-12-14: #99 は、すべて直した (書き込みの入り口と先生一覧は lib/domain/text.ts、CSV・位置・同期は入り口で断る)。
+  issues: [],
 });
 
 const NO_CLASS = `${SEED}。時間割未定(ME201)を避けるため、クラスは消す`;
@@ -153,6 +154,6 @@ export const INPUT_CASES = defineCases([
     expected: "失敗の応答のときは、どの表の中身も変わらない(心拍も書かない)",
     specStatus: "確定",
     review: null,
-    issues: [99],
+    issues: [],
   },
 ]);

@@ -341,6 +341,22 @@ describe("createProxyReservation (代理入力)", () => {
       expect(db.reservation.create).not.toHaveBeenCalled();
     });
 
+    it("ID の NUL は取ってから、生徒を探す (NUL のまま DB に渡すと 500 になっていた)", async () => {
+      students.findSelectableStudent.mockResolvedValue(null);
+      const { requesterName: _ignored, ...base } = input;
+      void _ignored;
+      await createProxyReservation(
+        TEACHER,
+        { ...base, requesterId: "stu\u0000-1" },
+        false,
+        NOW,
+      );
+      expect(students.findSelectableStudent).toHaveBeenCalledWith(
+        "stu-1",
+        "teacher-1",
+      );
+    });
+
     it("生徒を選んだら、文字の名前は使わない (選んだ生徒が優先)", async () => {
       students.findSelectableStudent.mockResolvedValue({
         id: "stu-1",

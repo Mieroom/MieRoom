@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { PeriodNo, SlotNo } from "@/lib/domain/periods";
+import { stripControl } from "@/lib/domain/text";
 import {
   canCancel,
   canReject,
@@ -199,7 +200,7 @@ export async function createProxyReservation(
   let linked: { id: string; name: string } | null = null;
   let requesterName: string | null = null;
   const requesterIssues: IssueView[] = [];
-  const requesterId = batch.requesterId?.trim() ?? "";
+  const requesterId = stripControl(batch.requesterId ?? "").trim();
   if (requesterId !== "") {
     linked = await findSelectableStudent(requesterId, user.id);
     if (linked === null) {

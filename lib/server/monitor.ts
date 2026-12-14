@@ -1,5 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
+import { stripControl } from "@/lib/domain/text";
 import {
   PLAN_ROOM_NAMES,
   type RoomState,
@@ -206,7 +207,7 @@ const isDuplicate = (error: unknown) =>
 /** 追加: 名前を入れると、合言葉を作る。名前は 20 文字まで・必須。 */
 export async function addMonitor(rawName: unknown): Promise<MonitorResult> {
   if (typeof rawName !== "string") return { kind: "not_found" };
-  const name = rawName.trim();
+  const name = stripControl(rawName).trim();
   if (name === "") return { kind: "invalid", message: MESSAGES.ME501 };
   if ([...name].length > MONITOR_NAME_MAX) {
     return { kind: "invalid", message: MESSAGES.ME504(MONITOR_NAME_MAX) };

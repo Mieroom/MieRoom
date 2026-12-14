@@ -21,7 +21,10 @@ import {
 
 // 入力の NUL 文字(T-INP): 書き込みの入り口、機器向けの API、先生一覧の画面に、NUL を含む値を送る。
 // PostgreSQL は、文字の中の NUL を受け付けない(エラー 22021)。期待値は、外部設計書 14-19 #3 から書いた
-// (tests/cases/input.cases.ts と同じ内容)。案 A: テストの段階では実装を直さず、it.fails で残す。
+// (tests/cases/input.cases.ts と同じ内容)。案 A: テストの段階では実装を直さず、it.fails で残していた。
+// 2026-12-14: #99 は、すべて直した。書き込みの入り口と先生一覧は、共通の部品 stripControl (lib/domain/text.ts) で取り除く
+// (T-INP-001〜011・015)。取り込む CSV (ファイルごと ME401)・位置のイベント・同期は、制御文字を断る (T-INP-012〜014)。
+// いま it.fails で残っているのは、#100 (T-INP-016) だけ。
 // it.fails は、準備の誤りで落ちても「期待どおり」になるので、T-INP-020 で、NUL なしの同じ要求が成功する
 // ことを確かめる。基準の「いま」は 2026-11-10(火)10:00 JST。
 
@@ -266,54 +269,37 @@ afterAll(async () => {
 });
 
 describe("入力の NUL 文字(14-19 #3)", () => {
-  it.fails("T-INP-001 [既知 #99] 教室の名前の NUL で 500 にしない", () =>
-    noServerError(INPUTS.roomName(NUL)),
-  );
-  it.fails("T-INP-002 [既知 #99] 教室の棟・階の NUL で 500 にしない", () =>
-    noServerError(INPUTS.roomBuilding(NUL)),
-  );
-  it.fails("T-INP-003 [既知 #99] 教室の備考の NUL で 500 にしない", () =>
-    noServerError(INPUTS.roomNote(NUL)),
-  );
-  it.fails("T-INP-004 [既知 #99] 講師の名前の NUL で 500 にしない", () =>
-    noServerError(INPUTS.teacherName(NUL)),
-  );
-  it.fails("T-INP-005 [既知 #99] 教科の名前の NUL で 500 にしない", () =>
-    noServerError(INPUTS.subjectName(NUL)),
-  );
-  it.fails("T-INP-006 [既知 #99] クラスの名前の NUL で 500 にしない", () =>
-    noServerError(INPUTS.className(NUL)),
-  );
-  it.fails("T-INP-007 [既知 #99] 休み・行事の名称の NUL で 500 にしない", () =>
-    noServerError(INPUTS.closureName(NUL)),
-  );
-  it.fails("T-INP-008 [既知 #99] モニターの名前の NUL で 500 にしない", () =>
-    noServerError(INPUTS.monitorName(NUL)),
-  );
-  it.fails("T-INP-009 [既知 #99] 申請の備考の NUL で 500 にしない", () =>
-    noServerError(INPUTS.applyNote(NUL)),
-  );
-  it.fails("T-INP-010 [既知 #99] 代理入力の備考の NUL で 500 にしない", () =>
-    noServerError(send("proxyNote", NUL)),
-  );
-  it.fails("T-INP-011 [既知 #99] 依頼者の ID の NUL で 500 にしない", () =>
-    noServerError(send("proxyRequesterId", NUL)),
-  );
-  it.fails("T-INP-012 [既知 #99] 取り込む行事名の NUL で 500 にしない", () =>
-    noServerError(INPUTS.importClosureName(NUL)),
-  );
-  it.fails("T-INP-013 [既知 #99] 位置の教室 ID の NUL で 500 にしない", () =>
-    noServerError(INPUTS.eventRoomId(NUL)),
-  );
-  it.fails("T-INP-014 [既知 #99] 同期の教室 ID の NUL で 500 にしない", () =>
-    noServerError(INPUTS.syncRoomId(NUL)),
-  );
-  it.fails(
-    "T-INP-015 [既知 #99] 先生一覧の検索語の NUL でも、画面を作れる",
-    async () => {
-      await expect(searchTeachers(NUL)).resolves.toBeTruthy();
-    },
-  );
+  it("T-INP-001 教室の名前の NUL で 500 にしない", () =>
+    noServerError(INPUTS.roomName(NUL)));
+  it("T-INP-002 教室の棟・階の NUL で 500 にしない", () =>
+    noServerError(INPUTS.roomBuilding(NUL)));
+  it("T-INP-003 教室の備考の NUL で 500 にしない", () =>
+    noServerError(INPUTS.roomNote(NUL)));
+  it("T-INP-004 講師の名前の NUL で 500 にしない", () =>
+    noServerError(INPUTS.teacherName(NUL)));
+  it("T-INP-005 教科の名前の NUL で 500 にしない", () =>
+    noServerError(INPUTS.subjectName(NUL)));
+  it("T-INP-006 クラスの名前の NUL で 500 にしない", () =>
+    noServerError(INPUTS.className(NUL)));
+  it("T-INP-007 休み・行事の名称の NUL で 500 にしない", () =>
+    noServerError(INPUTS.closureName(NUL)));
+  it("T-INP-008 モニターの名前の NUL で 500 にしない", () =>
+    noServerError(INPUTS.monitorName(NUL)));
+  it("T-INP-009 申請の備考の NUL で 500 にしない", () =>
+    noServerError(INPUTS.applyNote(NUL)));
+  it("T-INP-010 代理入力の備考の NUL で 500 にしない", () =>
+    noServerError(send("proxyNote", NUL)));
+  it("T-INP-011 依頼者の ID の NUL で 500 にしない", () =>
+    noServerError(send("proxyRequesterId", NUL)));
+  it("T-INP-012 取り込む行事名の NUL で 500 にしない", () =>
+    noServerError(INPUTS.importClosureName(NUL)));
+  it("T-INP-013 位置の教室 ID の NUL で 500 にしない", () =>
+    noServerError(INPUTS.eventRoomId(NUL)));
+  it("T-INP-014 同期の教室 ID の NUL で 500 にしない", () =>
+    noServerError(INPUTS.syncRoomId(NUL)));
+  it("T-INP-015 先生一覧の検索語の NUL でも、画面を作れる", async () => {
+    await expect(searchTeachers(NUL)).resolves.toBeTruthy();
+  });
 
   // NUL とは別の原因: 形を確かめる前に、DB を引く
   it.fails(
@@ -400,12 +386,9 @@ describe("入力の NUL 文字(14-19 #3)", () => {
   }, 300_000);
 
   // 心拍(中継が生きている印)を書いた後で、present の処理が失敗する
-  it.fails(
-    "T-INP-022 [既知 #99] 同期が失敗の応答のときは、DB を変えない",
-    async () => {
-      const before = await snapshot();
-      const { status } = await INPUTS.syncRoomId(NUL);
-      if (status >= 400) expect(await snapshot()).toEqual(before);
-    },
-  );
+  it("T-INP-022 同期が失敗の応答のときは、DB を変えない", async () => {
+    const before = await snapshot();
+    const { status } = await INPUTS.syncRoomId(NUL);
+    if (status >= 400) expect(await snapshot()).toEqual(before);
+  });
 });
