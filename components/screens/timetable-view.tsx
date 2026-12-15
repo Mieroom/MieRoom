@@ -1,19 +1,15 @@
-import Form from "next/form";
 import Link from "next/link";
 import {
   MyClassSelect,
   type ClassOption,
 } from "@/components/shell/my-class-select";
-import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { LinkButton } from "@/components/ui/button";
-import { filterSelectClass } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import {
   Badge,
   Callout,
   Card,
   EmptyState,
-  Segmented,
   TableWrap,
 } from "@/components/ui/parts";
 import { monthHalves } from "@/lib/domain/month-table";
@@ -24,9 +20,8 @@ import {
   formatLongDate,
   formatMonth,
   monthOf,
-  weekdayHeaders,
+  WEEKDAY_NAMES,
   weekdayOf,
-  type WeekStart,
 } from "@/lib/domain/school-date";
 import { withQuery } from "@/lib/url";
 import {
@@ -37,15 +32,10 @@ import {
   type LessonView,
   type TimetableDay,
 } from "./lesson-parts";
-import { WeekStartMemory } from "./week-start-memory";
+import { ScrollToToday } from "./scroll-to-today";
 
 /** month: what 時間割 opens with. day: one day in detail, opened from a date of the month. */
 export type TimetableMode = "day" | "month";
-
-/** The month below xl: the table (opens first) or the compact calendar. From xl it is the table. */
-export type TimetableDisplay = "table" | "calendar";
-
-const WEEKDAY_NAMES = weekdayHeaders("sun");
 
 function DayView({
   day,
@@ -178,45 +168,22 @@ function LessonLine({
 
 // The month is the table laid out like the paper timetable, at every width; below xl
 // (phones, tablets, and laptops where the sidebar leaves under 1000px) it scrolls
-// sideways with its first column kept in place. There the compact calendar, whose days
-// open the day view, can be chosen instead (display). The table is also what is printed.
+// sideways with its first column kept in place. The table is also what is printed.
 function MonthView({
   days,
   month,
   today,
-  weekStart,
-  display,
   dayHref,
 }: {
   days: TimetableDay[];
   month: string;
   today: string;
-  weekStart: WeekStart;
-  display: TimetableDisplay;
   dayHref: (date: string) => string;
 }) {
-  // The page also loads the days of the first and last weeks that fall in the next
-  // and previous months (the calendar draws them); the table does not.
-  const inMonth = days.filter((day) => monthOf(day.date) === month);
   return (
-    <>
-      {display === "calendar" && (
-        <MonthCalendar
-          days={days}
-          month={month}
-          today={today}
-          weekStart={weekStart}
-          dayHref={dayHref}
-        />
-      )}
-      <div
-        className={
-          display === "calendar"
-            ? "hidden flex-col gap-3 xl:flex print:flex"
-            : "flex flex-col gap-3"
-        }
-      >
-        {monthHalves(inMonth).map((band) => (
+    <div className="flex flex-col gap-3">
+      {monthHalves(days.filter((day) => monthOf(day.date) === month)).map(
+        (band) => (
           <MonthBand
             key={band[0].date}
             days={band}
@@ -224,9 +191,9 @@ function MonthView({
             today={today}
             dayHref={dayHref}
           />
-        ))}
-      </div>
-    </>
+        ),
+      )}
+    </div>
   );
 }
 
@@ -255,12 +222,15 @@ function dateHeadTone(day: TimetableDay, today: string): string {
 }
 
 // The month fits one screen (two bands, no page scroll at about 700px of window
-// height and up), so every cell keeps its padding small.
+// height and up), so every cell keeps its padding small. On a tall window (830px, 900px
+// and 950px of height, in three steps that do not overlap: Tailwind orders arbitrary
+// media variants by their text, so overlapping steps would override each other) the padding and the text grow a little, so the two bands fill the screen
+// instead of leaving a blank strip below them (2026-12-11).
 const MONTH_HEAD_CELL =
-  "border-b border-l border-line px-0.5 py-1 text-center text-[11px] font-semibold";
+  "border-b border-l border-line px-0.5 py-1 text-center text-[11px] font-semibold [@media_screen_and_(min-height:830px)_and_(max-height:949px)]:py-1.5 [@media_screen_and_(min-height:950px)]:py-2 [@media_screen_and_(min-height:950px)]:text-xs";
 /** 日付 / 曜日 in the first column. */
 const MONTH_SIDE_HEAD =
-  "border-b border-line bg-[#f6f8fc] px-2.5 py-1 text-left text-[11px] font-semibold text-[#586579] max-xl:sticky max-xl:left-0 max-xl:z-10";
+  "border-b border-line bg-[#f6f8fc] px-2.5 py-1 text-left text-[11px] font-semibold text-[#586579] max-xl:sticky max-xl:left-0 max-xl:z-10 [@media_screen_and_(min-height:830px)_and_(max-height:949px)]:py-1.5 [@media_screen_and_(min-height:950px)]:py-2 [@media_screen_and_(min-height:950px)]:text-xs";
 const VERTICAL_TEXT =
   "inline-block [text-orientation:upright] [writing-mode:vertical-rl]";
 
@@ -285,115 +255,122 @@ function MonthBand({
 }) {
   const monthNo = Number(month.slice(5, 7));
   return (
-    <TableWrap
-      className="print:overflow-visible"
-      tableClassName="table-fixed min-w-[900px] print:min-w-0"
-    >
-      <colgroup>
-        <col className="w-[84px]" />
-        {days.map((day) => (
-          <col
-            key={day.date}
-            className={isQuietWeekend(day) ? "w-7" : "max-xl:w-24 print:w-auto"}
-          />
-        ))}
-      </colgroup>
-      <thead>
-        <tr>
-          <th scope="row" className={MONTH_SIDE_HEAD}>
-            日付({monthNo}月)
-          </th>
+    <ScrollToToday>
+      <TableWrap
+        className="print:overflow-visible"
+        tableClassName="table-fixed min-w-[900px] print:min-w-0"
+      >
+        <colgroup>
+          <col className="w-[84px]" />
           {days.map((day) => (
-            <th
+            <col
               key={day.date}
-              scope="col"
-              className={`${MONTH_HEAD_CELL} ${dateHeadTone(day, today)}`}
-            >
-              {/* The date opens the day view. */}
-              <Link
-                href={dayHref(day.date)}
-                className="inline-flex min-h-6 min-w-6 items-center justify-center hover:underline"
-              >
-                <span className="sr-only">
-                  {formatLongDate(day.date)}
-                  {day.date === today && " 今日"}
-                </span>
-                <span aria-hidden="true">{Number(day.date.slice(8, 10))}</span>
-              </Link>
-            </th>
-          ))}
-        </tr>
-        <tr>
-          <th scope="row" className={MONTH_SIDE_HEAD}>
-            曜日
-          </th>
-          {days.map((day) => (
-            <th
-              key={day.date}
-              scope="col"
-              className={`${MONTH_HEAD_CELL} ${dateHeadTone(day, today)}`}
-            >
-              {WEEKDAY_NAMES[weekdayOf(day.date)]}
-              {/* 休み・行事 on a day that still has lessons: named here, since the
-                  column is not one merged cell. */}
-              {day.lessons.length > 0 &&
-                day.closures.map((name) => (
-                  <span
-                    key={name}
-                    className="mt-0.5 block font-normal [overflow-wrap:anywhere]"
-                  >
-                    {name}
-                  </span>
-                ))}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {PERIODS.map((period, index) => (
-          <tr key={period.no}>
-            {/* The last row has no bottom line: the box draws that edge. */}
-            <th
-              scope="row"
-              className={`bg-white px-2.5 py-1 text-left align-middle font-bold text-[#4a576c] max-xl:sticky max-xl:left-0 max-xl:z-10 ${
-                index < PERIODS.length - 1 ? "border-b border-line" : ""
-              }`}
-            >
-              {period.label}
-              <span className="block text-[11px] font-normal text-muted">
-                {period.start}-{period.end}
-              </span>
-            </th>
-            {days.map((day) => {
-              const kind = wholeDayKind(day);
-              if (kind !== null) {
-                // One cell down all four periods, drawn in the first row only.
-                return index === 0 ? (
-                  <WholeDayCell key={day.date} day={day} kind={kind} />
-                ) : null;
+              className={
+                isQuietWeekend(day) ? "w-7" : "max-xl:w-24 print:w-auto"
               }
-              const lessons = day.lessons.filter(
-                (lesson) => lesson.periodNo === period.no,
-              );
-              return (
-                <td
-                  key={day.date}
-                  className={`whitespace-normal border-b border-l border-line px-0.5 py-1 text-center align-middle text-[11px] leading-tight ${
-                    day.date === today ? "bg-[#f2f5ff]" : ""
-                  }`}
+            />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="row" className={MONTH_SIDE_HEAD}>
+              日付({monthNo}月)
+            </th>
+            {days.map((day) => (
+              <th
+                key={day.date}
+                scope="col"
+                data-today={day.date === today ? "true" : undefined}
+                className={`${MONTH_HEAD_CELL} ${dateHeadTone(day, today)}`}
+              >
+                {/* The date opens the day view. */}
+                <Link
+                  href={dayHref(day.date)}
+                  className="inline-flex min-h-6 min-w-6 items-center justify-center hover:underline"
                 >
-                  <div className="flex flex-col gap-1.5">
-                    {lessons.map((lesson) => (
-                      <MonthLesson key={lesson.id} lesson={lesson} />
-                    ))}
-                  </div>
-                </td>
-              );
-            })}
+                  <span className="sr-only">
+                    {formatLongDate(day.date)}
+                    {day.date === today && " 今日"}
+                  </span>
+                  <span aria-hidden="true">
+                    {Number(day.date.slice(8, 10))}
+                  </span>
+                </Link>
+              </th>
+            ))}
           </tr>
-        ))}
-      </tbody>
-    </TableWrap>
+          <tr>
+            <th scope="row" className={MONTH_SIDE_HEAD}>
+              曜日
+            </th>
+            {days.map((day) => (
+              <th
+                key={day.date}
+                scope="col"
+                className={`${MONTH_HEAD_CELL} ${dateHeadTone(day, today)}`}
+              >
+                {WEEKDAY_NAMES[weekdayOf(day.date)]}
+                {/* 休み・行事 on a day that still has lessons: named here, since the
+                  column is not one merged cell. */}
+                {day.lessons.length > 0 &&
+                  day.closures.map((name) => (
+                    <span
+                      key={name}
+                      className="mt-0.5 block font-normal [overflow-wrap:anywhere]"
+                    >
+                      {name}
+                    </span>
+                  ))}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {PERIODS.map((period, index) => (
+            <tr key={period.no}>
+              {/* The last row has no bottom line: the box draws that edge. */}
+              <th
+                scope="row"
+                className={`bg-white px-2.5 py-1 text-left align-middle font-bold [@media_screen_and_(min-height:950px)]:text-[13px] text-[#4a576c] max-xl:sticky max-xl:left-0 max-xl:z-10 ${
+                  index < PERIODS.length - 1 ? "border-b border-line" : ""
+                }`}
+              >
+                {period.label}
+                <span className="block text-[11px] font-normal text-muted">
+                  {period.start}-{period.end}
+                </span>
+              </th>
+              {days.map((day) => {
+                const kind = wholeDayKind(day);
+                if (kind !== null) {
+                  // One cell down all four periods, drawn in the first row only.
+                  return index === 0 ? (
+                    <WholeDayCell key={day.date} day={day} kind={kind} />
+                  ) : null;
+                }
+                const lessons = day.lessons.filter(
+                  (lesson) => lesson.periodNo === period.no,
+                );
+                return (
+                  <td
+                    key={day.date}
+                    className={`h-[52px] whitespace-normal print:h-auto border-b border-l border-line px-0.5 py-1 text-center align-middle text-[11px] leading-tight [@media_screen_and_(min-height:830px)_and_(max-height:899px)]:h-[58px] [@media_screen_and_(min-height:830px)_and_(max-height:899px)]:py-2 [@media_screen_and_(min-height:900px)_and_(max-height:949px)]:h-[66px] [@media_screen_and_(min-height:900px)_and_(max-height:949px)]:py-3 [@media_screen_and_(min-height:950px)]:h-[74px] [@media_screen_and_(min-height:950px)]:py-3.5 [@media_screen_and_(min-height:950px)]:text-xs ${
+                      day.date === today ? "bg-[#f2f5ff]" : ""
+                    }`}
+                  >
+                    <div className="flex flex-col gap-1.5">
+                      {lessons.map((lesson) => (
+                        <MonthLesson key={lesson.id} lesson={lesson} />
+                      ))}
+                    </div>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </TableWrap>
+    </ScrollToToday>
   );
 }
 
@@ -495,140 +472,16 @@ function MonthLesson({ lesson }: { lesson: LessonView }) {
   );
 }
 
-/** The month below xl: 7 narrow columns, each day a link to its day view. */
-function MonthCalendar({
-  days,
-  month,
-  today,
-  weekStart,
-  dayHref,
-}: {
-  days: TimetableDay[];
-  month: string;
-  today: string;
-  weekStart: WeekStart;
-  dayHref: (date: string) => string;
-}) {
-  const lastRowFrom = days.length - 7;
-  return (
-    <div className="xl:hidden print:hidden">
-      <div className="overflow-hidden rounded-[11px] border border-line bg-white">
-        <div className="grid grid-cols-7 [&>*:nth-child(7n)]:border-r-0">
-          {weekdayHeaders(weekStart).map((name) => (
-            <div
-              key={name}
-              className="border-b border-line bg-[#f6f8fc] py-2 text-center text-[11px] font-semibold text-[#586579]"
-            >
-              {name}
-            </div>
-          ))}
-          {days.map((day, index) => {
-            const outside = monthOf(day.date) !== month;
-            const weekend = weekdayOf(day.date) % 6 === 0;
-            const isToday = day.date === today;
-            const count = day.lessons.filter(
-              (lesson) => !lesson.cancelled,
-            ).length;
-            const cancelled = day.lessons.some((lesson) => lesson.cancelled);
-            return (
-              <Link
-                key={day.date}
-                href={dayHref(day.date)}
-                className={`flex min-h-[64px] min-w-0 flex-col items-center gap-1 border-r border-line px-0.5 pb-1.5 pt-1 text-center focus-visible:-outline-offset-3 ${
-                  index >= lastRowFrom ? "" : "border-b"
-                } ${
-                  isToday
-                    ? "bg-[#f2f5ff]"
-                    : outside
-                      ? "bg-[#f6f8fc] text-muted"
-                      : ""
-                }`}
-              >
-                <span className="sr-only">
-                  {formatLongDate(day.date)}
-                  {isToday && " 今日"}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`inline-flex size-6 items-center justify-center rounded-full text-xs ${
-                    isToday
-                      ? "bg-brand font-bold text-white"
-                      : outside
-                        ? "font-normal"
-                        : "font-bold"
-                  }`}
-                >
-                  {Number(day.date.slice(8, 10))}
-                </span>
-                {count > 0 && (
-                  <span
-                    className={`text-[11px] leading-none ${outside ? "" : "text-[#4a576c]"}`}
-                  >
-                    {count}コマ
-                  </span>
-                )}
-                {!outside && !weekend && !day.entered && (
-                  <span className="text-[11px] leading-none text-muted">
-                    未定
-                  </span>
-                )}
-                {(cancelled || day.closures.length > 0) && (
-                  <span className="flex items-center gap-1">
-                    {day.closures.length > 0 && (
-                      <>
-                        <span
-                          aria-hidden="true"
-                          className="size-2 rotate-45 bg-[#b86e00]"
-                        />
-                        <span className="sr-only">
-                          {day.closures.join("、")}
-                        </span>
-                      </>
-                    )}
-                    {cancelled && (
-                      <>
-                        <span
-                          aria-hidden="true"
-                          className="size-2 rounded-full bg-red-ink"
-                        />
-                        <span className="sr-only">休講あり</span>
-                      </>
-                    )}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </div>
-      </div>
-      <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted">
-        <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className="size-2 rotate-45 bg-[#b86e00]" />
-          休み・行事
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className="size-2 rounded-full bg-red-ink" />
-          休講あり
-        </span>
-      </p>
-    </div>
-  );
-}
-
 // S03 時間割
 export function TimetableView({
   mode,
   date,
-  weekStart = "mon",
-  display = "table",
   today,
   minutes,
   days,
   classes,
   selectedClassId,
   todayFiscalYear,
-  teachers,
-  selectedTeacherId,
   canChange,
   basePath = "/timetable",
   changeBasePath = "/teacher/lessons",
@@ -636,18 +489,12 @@ export function TimetableView({
 }: {
   mode: TimetableMode;
   date: string;
-  /** 週の始まり (the month calendar below xl). */
-  weekStart?: WeekStart;
-  /** The month below xl: the table or the calendar. */
-  display?: TimetableDisplay;
   today: string;
   minutes: number;
   days: TimetableDay[];
   classes: ClassOption[];
   selectedClassId: string | null;
   todayFiscalYear: number;
-  teachers: { id: string; name: string }[];
-  selectedTeacherId: string | null;
   canChange: boolean;
   basePath?: string;
   /** Where S14 lives: `${changeBasePath}/${lesson id}`. */
@@ -655,39 +502,23 @@ export function TimetableView({
   /** Where 「授業を足す」 goes. Left out until the screen exists. */
   addHref?: string | null;
 }) {
-  const scope = {
-    class: selectedClassId,
-    teacher: selectedTeacherId,
-  };
+  const scope = { class: selectedClassId };
   const isDay = mode === "day";
-  // Sunday travels in every link while it is chosen, and so does the calendar (show).
-  // The switch itself always names its side (start=mon too), which is what
-  // WeekStartMemory remembers. The month table is what opens by default, so only the
-  // day view names itself in the URL.
-  const hrefFor = (next: {
-    view?: TimetableMode;
-    date?: string;
-    start?: WeekStart;
-    display?: TimetableDisplay;
-  }) =>
+  // The month table is what opens by default, so only the day view names itself in the URL.
+  const hrefFor = (next: { view?: TimetableMode; date?: string }) =>
     withQuery(basePath, {
       ...scope,
       view: (next.view ?? mode) === "day" ? "day" : null,
       date: next.date ?? date,
-      start: next.start ?? (weekStart === "sun" ? "sun" : null),
-      show: (next.display ?? display) === "calendar" ? "calendar" : null,
     });
   const month = monthOf(date);
   const previous = isDay ? addDays(date, -1) : `${addMonths(month, -1)}-01`;
   const following = isDay ? addDays(date, 1) : `${addMonths(month, 1)}-01`;
-  const subject = selectedTeacherId
-    ? teachers.find((item) => item.id === selectedTeacherId)?.name
-    : classes.find((item) => item.id === selectedClassId)?.name;
+  const subject = classes.find((item) => item.id === selectedClassId)?.name;
   /** The day or the month on screen. */
   const shown = isDay ? formatLongDate(date) : formatMonth(month);
   const closures = isDay ? (days[0]?.closures ?? []) : [];
-  // Phones: a full row each (the day or month with 前・次, then 講師, 週の始まり,
-  // 自分のクラス). From sm the groups sit inline and wrap.
+  // Phones: a full row each (the day or month with 前・次, then 自分のクラス). From sm the groups sit inline and wrap.
   const group = "w-full sm:w-auto print:hidden";
   const step = "flex-1 sm:flex-none";
 
@@ -741,82 +572,11 @@ export function TimetableView({
             {isDay ? "今日" : "今月"}
           </LinkButton>
         </div>
-        <Form
-          action={basePath}
-          className={`flex items-center gap-2 sm:gap-2.5 ${group}`}
-        >
-          {isDay && <input type="hidden" name="view" value="day" />}
-          {selectedClassId && !selectedTeacherId && (
-            <input type="hidden" name="class" value={selectedClassId} />
-          )}
-          {weekStart === "sun" && (
-            <input type="hidden" name="start" value="sun" />
-          )}
-          {/* The day or month on screen stays when the teacher changes. It is chosen with
-              前・次 and the dates of the month, not typed in. */}
-          <input type="hidden" name="date" value={date} />
-          <AutoSubmitSelect
-            key={selectedTeacherId ?? "none"}
-            className={`${filterSelectClass} w-full min-w-0 sm:w-auto`}
-            name="teacher"
-            defaultValue={selectedTeacherId ?? ""}
-            aria-label="講師で絞る"
-          >
-            <option value="">講師で絞らない</option>
-            {teachers.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </AutoSubmitSelect>
-          <noscript>
-            <button type="submit">表示</button>
-          </noscript>
-        </Form>
-        {/* From xl the month is always the table, so the choice of table or calendar,
-            and 週の始まり (which only the calendar uses), are for narrower screens. */}
-        {!isDay && (
-          <div className={`${group} xl:hidden`}>
-            <Segmented
-              stretch
-              label="月の表示"
-              items={(
-                [
-                  ["table", "時間割表"],
-                  ["calendar", "カレンダー"],
-                ] as const
-              ).map(([next, label]) => ({
-                label,
-                href: hrefFor({ display: next }),
-                active: display === next,
-              }))}
-            />
-          </div>
-        )}
-        {!isDay && display === "calendar" && (
-          <div className={`${group} xl:hidden`}>
-            <Segmented
-              stretch
-              label="週の始まり"
-              items={(
-                [
-                  ["mon", "月曜始まり"],
-                  ["sun", "日曜始まり"],
-                ] as const
-              ).map(([start, label]) => ({
-                label,
-                href: hrefFor({ start }),
-                active: weekStart === start,
-              }))}
-            />
-          </div>
-        )}
         <div className={`${group} sm:ml-auto`}>
           <MyClassSelect
             classes={classes}
-            selectedId={selectedTeacherId ? null : selectedClassId}
+            selectedId={selectedClassId}
             todayFiscalYear={todayFiscalYear}
-            emptyLabel={selectedTeacherId ? "(講師で表示中)" : undefined}
           />
         </div>
       </div>
@@ -846,12 +606,9 @@ export function TimetableView({
           days={days}
           month={month}
           today={today}
-          weekStart={weekStart}
-          display={display}
           dayHref={(day) => hrefFor({ view: "day", date: day })}
         />
       )}
-      {!isDay && <WeekStartMemory />}
     </>
   );
 }

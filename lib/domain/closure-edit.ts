@@ -1,6 +1,7 @@
 import { MESSAGES } from "@/lib/messages";
 import type { FieldError, Parsed } from "./master-edit";
 import { isSchoolDate } from "./school-date";
+import { stripControl } from "./text";
 
 // 休み・行事の入力の規則 (外部設計書 S23, R3-10). No I/O here.
 // 前後の空白(半角・全角)は取る。文字数は、全角・半角を問わず1文字と数える (6-3)。
@@ -15,7 +16,7 @@ export type ClosureInput = {
 };
 
 const text = (value: unknown) =>
-  typeof value === "string" ? value.trim() : "";
+  typeof value === "string" ? stripControl(value).trim() : "";
 
 /** A date the calendar has, in a sensible range. */
 const validDate = (value: string) =>

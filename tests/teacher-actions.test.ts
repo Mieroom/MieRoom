@@ -6,7 +6,7 @@ import { MESSAGES } from "@/lib/messages";
 
 vi.mock("server-only", () => ({}));
 const db = vi.hoisted(() => ({
-  room: { findFirst: vi.fn() },
+  room: { findFirst: vi.fn(), findMany: vi.fn() },
   lesson: { findMany: vi.fn() },
   reservation: {
     findUnique: vi.fn(),
@@ -15,6 +15,9 @@ const db = vi.hoisted(() => ({
     findMany: vi.fn(),
   },
   roomBlock: { create: vi.fn(), deleteMany: vi.fn(), findMany: vi.fn() },
+  $transaction: vi.fn(async (operations: Promise<unknown>[]) =>
+    Promise.all(operations),
+  ),
 }));
 vi.mock("@/lib/server/db", () => ({ getDb: () => db }));
 vi.mock("@/lib/server/queries/common", () => ({
@@ -73,7 +76,9 @@ const withFacts = (override: Partial<typeof clean> = {}) =>
   facts.loadApprovalFacts.mockResolvedValue(
     new Map([
       ["r", { ...clean, ...override }],
-      ["p", { ...clean, ...override }],
+      ["p0", { ...clean, ...override }],
+      ["p1", { ...clean, ...override }],
+      ["p2", { ...clean, ...override }],
     ]),
   );
 
@@ -83,6 +88,7 @@ beforeEach(() => {
   db.reservation.updateMany.mockResolvedValue({ count: 1 });
   db.reservation.create.mockResolvedValue({ id: "new-id" });
   db.room.findFirst.mockResolvedValue({ id: ROOM });
+  db.room.findMany.mockResolvedValue([{ id: ROOM, name: "101" }]);
   db.lesson.findMany.mockResolvedValue([]);
   db.roomBlock.findMany.mockResolvedValue([]);
   db.reservation.findMany.mockResolvedValue([]);
@@ -267,6 +273,7 @@ describe("createProxyReservation (代理入力)", () => {
     expect(await createProxyReservation(TEACHER, input, false, NOW)).toEqual({
       kind: "created",
       id: "new-id",
+      ids: ["new-id"],
     });
     const data = db.reservation.create.mock.calls[0][0].data;
     expect(data).toMatchObject({
@@ -298,7 +305,7 @@ describe("createProxyReservation (代理入力)", () => {
           false,
           NOW,
         ),
-      ).toEqual({ kind: "created", id: "new-id" });
+      ).toEqual({ kind: "created", id: "new-id", ids: ["new-id"] });
       expect(students.findSelectableStudent).toHaveBeenCalledWith(
         "stu-1",
         "teacher-1",
@@ -332,6 +339,22 @@ describe("createProxyReservation (代理入力)", () => {
         ],
       });
       expect(db.reservation.create).not.toHaveBeenCalled();
+    });
+
+    it("ID の NUL は取ってから、生徒を探す (NUL のまま DB に渡すと 500 になっていた)", async () => {
+      students.findSelectableStudent.mockResolvedValue(null);
+      const { requesterName: _ignored, ...base } = input;
+      void _ignored;
+      await createProxyReservation(
+        TEACHER,
+        { ...base, requesterId: "stu\u0000-1" },
+        false,
+        NOW,
+      );
+      expect(students.findSelectableStudent).toHaveBeenCalledWith(
+        "stu-1",
+        "teacher-1",
+      );
     });
 
     it("生徒を選んだら、文字の名前は使わない (選んだ生徒が優先)", async () => {
@@ -465,6 +488,7 @@ describe("createProxyReservation (代理入力)", () => {
     expect(await createProxyReservation(TEACHER, input, true, NOW)).toEqual({
       kind: "created",
       id: "new-id",
+      ids: ["new-id"],
     });
   });
 });
@@ -583,5 +607,277 @@ describe("使用止め", () => {
       expect(await releaseBlock(id)).toBe("not_found");
     }
     expect(db.roomBlock.deleteMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("createProxyReservation: まとめて代理入力 (entries。2026-12-10)", () => {
+  const entry = (over: Record<string, unknown> = {}) => ({
+    date: "2026-11-16",
+    slots: ["5"],
+    purpose: "就活",
+    note: "",
+    ...over,
+  });
+  const batch = (...entries: Record<string, unknown>[]) => ({
+    roomId: ROOM,
+    requesterName: "山田",
+    entries,
+  });
+
+  it("全部通れば、全部をその場で承認済みで、1 回の処理で作る。依頼者・対応者は、どの件も同じ", async () => {
+    let n = 0;
+    db.reservation.create.mockImplementation(async () => ({ id: `id-${++n}` }));
+    const result = await createProxyReservation(
+      TEACHER,
+      batch(
+        entry({ date: "2026-11-16", slots: ["1"] }),
+        entry({ date: "2026-11-16", slots: ["4"], purpose: "自習" }),
+        entry({ date: "2026-11-17", slots: ["2", "3"] }),
+      ),
+      false,
+      NOW,
+    );
+    expect(result).toEqual({
+      kind: "created",
+      id: "id-1",
+      ids: ["id-1", "id-2", "id-3"],
+    });
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    const written = db.reservation.create.mock.calls.map((c) => c[0].data);
+    expect(written).toHaveLength(3);
+    for (const data of written) {
+      expect(data).toMatchObject({
+        status: "APPROVED",
+        proxy: true,
+        applicantId: "teacher-1",
+        requesterName: "山田",
+        handledById: "teacher-1",
+      });
+    }
+    expect(written.map((d) => d.purpose)).toEqual(["就活", "自習", "就活"]);
+  });
+
+  it("承認済みと重なる件がいくつあっても、確認 (MC201) は 1 回。確認したあとに、全部を作る", async () => {
+    withFacts({ otherApproved: true });
+    const input = batch(entry(), entry({ date: "2026-11-17" }));
+    expect(await createProxyReservation(TEACHER, input, false, NOW)).toEqual({
+      kind: "confirm",
+      message: MESSAGES.MC201,
+    });
+    expect(db.reservation.create).not.toHaveBeenCalled();
+    const done = await createProxyReservation(TEACHER, input, true, NOW);
+    expect(done).toMatchObject({ kind: "created" });
+    expect(db.reservation.create).toHaveBeenCalledTimes(2);
+  });
+
+  it("承認済みと重なるのが 2 件目だけでも、確認 (MC201) を出す(どの件でも)", async () => {
+    facts.loadApprovalFacts.mockResolvedValue(
+      new Map([
+        ["p0", { ...clean }],
+        ["p1", { ...clean, otherApproved: true }],
+      ]),
+    );
+    const input = batch(entry(), entry({ date: "2026-11-17" }));
+    expect(await createProxyReservation(TEACHER, input, false, NOW)).toEqual({
+      kind: "confirm",
+      message: MESSAGES.MC201,
+    });
+    expect(db.reservation.create).not.toHaveBeenCalled();
+  });
+
+  it("時間割が未定のクラスがある日は、その件だけ ME201(件の番号と日付つき)。全部断る", async () => {
+    facts.loadApprovalFacts.mockResolvedValue(
+      new Map([
+        ["p0", { ...clean }],
+        ["p1", { ...clean, undecidedClasses: ["医療情報1年", "大学併修2年"] }],
+      ]),
+    );
+    const result = await createProxyReservation(
+      TEACHER,
+      batch(entry(), entry({ date: "2026-11-17" })),
+      false,
+      NOW,
+    );
+    expect(result.kind).toBe("invalid");
+    if (result.kind !== "invalid") return;
+    expect(result.issues).toEqual([
+      expect.objectContaining({ code: "ME201", entry: 1 }),
+    ]);
+    expect(result.issues[0].message).toMatch(/^2件目\(11\/17\(火\)\): /);
+    expect(result.issues[0].message).toContain("医療情報1年、大学併修2年");
+    expect(db.reservation.create).not.toHaveBeenCalled();
+  });
+
+  it("承認の確認に使う事実は、件ごとに、日付と枠で引く(件の数だけ)", async () => {
+    await createProxyReservation(
+      TEACHER,
+      batch(
+        entry({ date: "2026-11-16", slots: ["1"] }),
+        entry({ date: "2026-11-17", slots: ["2", "3"] }),
+      ),
+      false,
+      NOW,
+    );
+    const asked = facts.loadApprovalFacts.mock.calls[0][0];
+    expect(asked).toEqual([
+      { key: "p0", roomId: ROOM, date: "2026-11-16", slots: [1] },
+      { key: "p1", roomId: ROOM, date: "2026-11-17", slots: [2, 3] },
+    ]);
+  });
+
+  it("申請の確認に通らない件があれば、承認の確認(DB)まで進まず、全部断る。依頼者がなくても、全部断る", async () => {
+    const bad = await createProxyReservation(
+      TEACHER,
+      batch(entry(), entry({ slots: ["1", "3"], date: "2026-11-17" })),
+      false,
+      NOW,
+    );
+    expect(bad.kind).toBe("invalid");
+    expect(facts.loadApprovalFacts).not.toHaveBeenCalled();
+    expect(db.reservation.create).not.toHaveBeenCalled();
+    const noRequester = await createProxyReservation(
+      TEACHER,
+      { roomId: ROOM, entries: [entry(), entry({ date: "2026-11-17" })] },
+      false,
+      NOW,
+    );
+    expect(noRequester.kind).toBe("invalid");
+    if (noRequester.kind === "invalid") {
+      expect(noRequester.issues.map((i) => i.code)).toEqual(["ME501"]);
+    }
+    expect(db.reservation.create).not.toHaveBeenCalled();
+  });
+
+  it("11 件以上・0 件は、断る(bad_request)", async () => {
+    const many = batch(
+      ...Array.from({ length: 11 }, (_, i) =>
+        entry({
+          date: `2026-11-${16 + (i % 7)}`,
+          slots: [String((i % 8) + 1)],
+        }),
+      ),
+    );
+    expect(await createProxyReservation(TEACHER, many, false, NOW)).toEqual({
+      kind: "bad_request",
+    });
+    expect(await createProxyReservation(TEACHER, batch(), false, NOW)).toEqual({
+      kind: "bad_request",
+    });
+    expect(db.reservation.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("createProxyReservation: 件ごとの教室 (2026-12-11)", () => {
+  const ROOM2 = "7c1a3b4d-9b5f-4b4a-9b6d-2f7b1b2e4c22";
+  const entry = (roomId: string, over: Record<string, unknown> = {}) => ({
+    roomId,
+    date: "2026-11-16",
+    slots: ["5"],
+    purpose: "就活",
+    note: "",
+    ...over,
+  });
+  const body = (...entries: Record<string, unknown>[]) => ({
+    requesterName: "山田",
+    entries,
+  });
+  const twoRooms = () =>
+    db.room.findMany.mockResolvedValue([
+      { id: ROOM, name: "101" },
+      { id: ROOM2, name: "302" },
+    ]);
+
+  it("教室が違う件を、全部その場で承認済みで、1 回の処理で作る。承認の確認の事実は、件の教室で引く", async () => {
+    twoRooms();
+    let n = 0;
+    db.reservation.create.mockImplementation(async () => ({ id: `id-${++n}` }));
+    const result = await createProxyReservation(
+      TEACHER,
+      body(
+        entry(ROOM),
+        entry(ROOM2, { date: "2026-11-17", slots: ["1", "2"] }),
+      ),
+      false,
+      NOW,
+    );
+    expect(result).toEqual({
+      kind: "created",
+      id: "id-1",
+      ids: ["id-1", "id-2"],
+    });
+    expect(facts.loadApprovalFacts.mock.calls[0][0]).toEqual([
+      { key: "p0", roomId: ROOM, date: "2026-11-16", slots: [5] },
+      { key: "p1", roomId: ROOM2, date: "2026-11-17", slots: [1, 2] },
+    ]);
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(
+      db.reservation.create.mock.calls.map((c) => c[0].data.roomId),
+    ).toEqual([ROOM, ROOM2]);
+    expect(
+      db.reservation.create.mock.calls.every(
+        (c) => c[0].data.status === "APPROVED" && c[0].data.proxy === true,
+      ),
+    ).toBe(true);
+  });
+
+  it("時間割が未定の日の理由には、教室名が付く(教室が複数のとき)", async () => {
+    twoRooms();
+    facts.loadApprovalFacts.mockResolvedValue(
+      new Map([
+        ["p0", { ...clean }],
+        ["p1", { ...clean, undecidedClasses: ["医療情報1年"] }],
+      ]),
+    );
+    const result = await createProxyReservation(
+      TEACHER,
+      body(entry(ROOM), entry(ROOM2, { date: "2026-11-17" })),
+      false,
+      NOW,
+    );
+    expect(result.kind).toBe("invalid");
+    if (result.kind !== "invalid") return;
+    expect(result.issues[0].message).toMatch(/^2件目\(302 11\/17\(火\)\): /);
+  });
+
+  it("承認済みと重なる件が、どの教室にあっても、確認 (MC201) は 1 回", async () => {
+    twoRooms();
+    facts.loadApprovalFacts.mockResolvedValue(
+      new Map([
+        ["p0", { ...clean, otherApproved: true }],
+        ["p1", { ...clean, otherApproved: true }],
+      ]),
+    );
+    const asked = await createProxyReservation(
+      TEACHER,
+      body(entry(ROOM), entry(ROOM2)),
+      false,
+      NOW,
+    );
+    expect(asked).toEqual({ kind: "confirm", message: expect.any(String) });
+    expect(db.reservation.create).not.toHaveBeenCalled();
+    const done = await createProxyReservation(
+      TEACHER,
+      body(entry(ROOM), entry(ROOM2)),
+      true,
+      NOW,
+    );
+    expect(done.kind).toBe("created");
+  });
+
+  it("使えない教室が混じると、全部断る(承認の確認まで進まない)", async () => {
+    const result = await createProxyReservation(
+      TEACHER,
+      body(entry(ROOM), entry(ROOM2)),
+      false,
+      NOW,
+    );
+    expect(result.kind).toBe("invalid");
+    if (result.kind === "invalid") {
+      expect(result.issues.map((i) => [i.code, i.entry])).toEqual([
+        ["ME109", 1],
+      ]);
+    }
+    expect(facts.loadApprovalFacts).not.toHaveBeenCalled();
+    expect(db.reservation.create).not.toHaveBeenCalled();
   });
 });

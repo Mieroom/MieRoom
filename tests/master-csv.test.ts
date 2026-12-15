@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildMasterData, type MasterFileTexts } from "@/lib/domain/master-csv";
+import {
+  buildMasterData,
+  CLOSURE_WARN_ROWS,
+  MASTER_FILES,
+  MAX_ROWS,
+  type MasterFileTexts,
+} from "@/lib/domain/master-csv";
 
 // A small set that passes every rule. Each test changes one thing.
 function validFiles(): MasterFileTexts {
@@ -255,5 +261,215 @@ describe("buildMasterData: ファイルの形・休み・行事", () => {
     const files = validFiles();
     files.subjects += "英語\r\n";
     expect(buildMasterData(files).data).toBeNull();
+  });
+});
+
+describe("buildMasterData: 検出できなかった境目 (段階 F)", () => {
+  const fix = (over: Partial<MasterFileTexts>): MasterFileTexts => ({
+    ...validFiles(),
+    ...over,
+  });
+  const codesOf = (files: MasterFileTexts) =>
+    errorsOf(files).map((e) => e.code);
+  const messagesOf = (files: MasterFileTexts) =>
+    errorsOf(files).map((e) => e.message);
+  const room = (name: string, building = "", note = "") =>
+    `${name},${building},空き教室,${note}\r\n`;
+  const ROOMS_HEAD = "教室名,棟・階,分類,備考\r\n";
+
+  it("見出しと値の前後の空白は、取り除いて読む", () => {
+    const result = buildMasterData(
+      fix({
+        rooms:
+          " 教室名 , 棟・階 ,分類, 備考 \r\n  A101 , A棟 ,ホームルーム, メモ \r\nA102,A棟1階,ホームルーム,\r\nE101,E棟1階,空き教室,\r\n",
+      }),
+    );
+    expect(result.issues.filter((i) => i.level === "error")).toEqual([]);
+    expect(result.data?.rooms[0]).toMatchObject({
+      name: "A101",
+      building: "A棟",
+      note: "メモ",
+    });
+  });
+
+  it("行数の上限: 100 行(紐づけは 1000 行、休みは 200 行)までは通り、1 つ超えるとエラー(ME510)", () => {
+    const names = (n: number) =>
+      Array.from({ length: n }, (_, i) => `T${i}`).join("\r\n");
+    const teachers = (n: number) =>
+      fix({ teachers: `時間割での表記\r\n${names(n)}\r\n` });
+    expect(
+      messagesOf(teachers(MAX_ROWS.master)).filter((m) =>
+        m.includes("行までです"),
+      ),
+    ).toEqual([]);
+    expect(messagesOf(teachers(MAX_ROWS.master + 1))).toContain(
+      `${MASTER_FILES.teachers}: ${MAX_ROWS.master}行までです(${MAX_ROWS.master + 1}行)`,
+    );
+    const links = (n: number) =>
+      fix({
+        classSubjects:
+          "クラス,教科\r\n" +
+          Array.from({ length: n }, () => "A1年,英語").join("\r\n") +
+          "\r\n",
+      });
+    expect(messagesOf(links(MAX_ROWS.link + 1))).toContain(
+      `${MASTER_FILES.classSubjects}: ${MAX_ROWS.link}行までです(${MAX_ROWS.link + 1}行)`,
+    );
+    expect(
+      messagesOf(links(MAX_ROWS.link)).filter((m) => m.includes("行までです")),
+    ).toEqual([]);
+  });
+
+  it("休み・行事: 180 行までは注意なし、181〜200 行は注意(MW503)、201 行はエラー(ME510)で注意は付けない", () => {
+    const closures = (n: number) =>
+      fix({
+        closures:
+          "開始日,終了日,名称,対象クラス\r\n" +
+          Array.from(
+            { length: n },
+            (_, i) =>
+              `2026-11-${String((i % 28) + 1).padStart(2, "0")},,休${i},`,
+          ).join("\r\n") +
+          "\r\n",
+      });
+    const run = (n: number) => buildMasterData(closures(n)).issues;
+    expect(run(CLOSURE_WARN_ROWS).map((i) => i.code)).not.toContain("MW503");
+    const at181 = run(CLOSURE_WARN_ROWS + 1);
+    expect(at181.map((i) => i.code)).toContain("MW503");
+    expect(at181.filter((i) => i.level === "error")).toEqual([]);
+    // 注意だけなら、取り込む中身は返す
+    expect(
+      buildMasterData(closures(CLOSURE_WARN_ROWS + 1)).data,
+    ).not.toBeNull();
+    const at200 = run(MAX_ROWS.closure);
+    expect(at200.map((i) => i.code)).toContain("MW503");
+    expect(at200.filter((i) => i.level === "error")).toEqual([]);
+    const at201 = run(MAX_ROWS.closure + 1);
+    expect(at201.map((i) => i.code)).toContain("ME510");
+    expect(at201.map((i) => i.code)).not.toContain("MW503");
+  });
+
+  it("棟・階は 20 文字、備考は 50 文字まで。1 文字超えるとエラー", () => {
+    const ok = fix({
+      rooms:
+        ROOMS_HEAD +
+        "A101,A,ホームルーム,\r\nA102,A,ホームルーム,\r\n" +
+        room("E101", "あ".repeat(20), "い".repeat(50)),
+    });
+    expect(codesOf(ok)).toEqual([]);
+    const longBuilding = fix({
+      rooms:
+        ROOMS_HEAD +
+        "A101,A,ホームルーム,\r\nA102,A,ホームルーム,\r\n" +
+        room("E101", "あ".repeat(21)),
+    });
+    expect(messagesOf(longBuilding)).toEqual([
+      `${MASTER_FILES.rooms} 4行目: 棟・階は20文字までです`,
+    ]);
+    const longNote = fix({
+      rooms:
+        ROOMS_HEAD +
+        "A101,A,ホームルーム,\r\nA102,A,ホームルーム,\r\n" +
+        room("E101", "", "い".repeat(51)),
+    });
+    expect(messagesOf(longNote)).toEqual([
+      `${MASTER_FILES.rooms} 4行目: 備考は50文字までです`,
+    ]);
+  });
+
+  it("エラーの行番号は、見出しを 1 行目として数える", () => {
+    expect(
+      messagesOf(fix({ subjects: "教科名\r\n英語\r\n数学\r\n英語\r\n" })),
+    ).toEqual([
+      `${MASTER_FILES.subjects} 4行目: 教科名「英語」が重複しています`,
+    ]);
+  });
+
+  it("クラスの教科: クラスだけ、教科だけがマスタにない行も、マスタにない扱い(ME409)", () => {
+    for (const row of ["未知年,英語", "A1年,未知教科"]) {
+      expect(
+        codesOf(fix({ classSubjects: `クラス,教科\r\n${row}\r\n` })).filter(
+          (c) => c === "ME409",
+        ),
+      ).toEqual(["ME409"]);
+    }
+  });
+
+  it("講師の行・教室の行: クラスの教科にない組み合わせは、その 1 件だけをエラーにする(中身の誤りまでは重ねない)", () => {
+    const teacher = fix({
+      subjectTeachers:
+        "クラス,教科,講師\r\nA1年,英語,岸本\r\nA1年,数学,各担当\r\nB1年,英語,石原\r\nB1年,数学,誰もいない\r\n",
+    });
+    expect(codesOf(teacher)).toEqual(["ME510"]);
+    const roomRow = fix({
+      subjectRooms: validFiles().subjectRooms + "B1年,数学,存在しない教室\r\n",
+    });
+    expect(codesOf(roomRow)).toEqual(["ME510"]);
+  });
+
+  it("同じ教科に、教室を 2 つ以上つけてもよい(重複は同じ教室を 2 回書いたときだけ)", () => {
+    const files = fix({
+      subjectRooms:
+        validFiles().subjectRooms + "A1年,英語,E101\r\nA1年,数学,A101\r\n",
+    });
+    const { data, issues } = buildMasterData(files);
+    expect(issues.filter((i) => i.level === "error")).toEqual([]);
+    expect(
+      data?.subjectRooms
+        .filter((r) => r.className === "A1年" && r.subjectName === "英語")
+        .map((r) => r.roomName),
+    ).toEqual(["A101", "E101"]);
+    // 「ー」(未定)を 2 回は重複
+    expect(
+      codesOf(
+        fix({ subjectRooms: validFiles().subjectRooms + "A1年,数学,ー\r\n" }),
+      ),
+    ).toEqual(["ME506"]);
+  });
+
+  it("休み・行事: 終了日が開始日と同じ日は通り、前の日だけエラー(ME505)", () => {
+    const one = (start: string, end: string) =>
+      fix({
+        closures: `開始日,終了日,名称,対象クラス\r\n${start},${end},行事,\r\n`,
+      });
+    expect(codesOf(one("2026-11-10", "2026-11-10"))).toEqual([]);
+    expect(codesOf(one("2026-11-10", "2026-11-09"))).toEqual(["ME505"]);
+    expect(codesOf(one("2026-11-10", "2026-11-11"))).toEqual([]);
+  });
+
+  it("休み・行事: 名称が誤りなら、その行の日付などは重ねて調べない(エラーは 1 件)", () => {
+    expect(
+      codesOf(
+        fix({
+          closures:
+            "開始日,終了日,名称,対象クラス\r\nでたらめ,,,存在しないクラス\r\n",
+        }),
+      ),
+    ).toEqual(["R5-1"]);
+  });
+
+  it("休み・行事: 開始日が日付でない、終了日だけが日付でない、どちらも ME414", () => {
+    for (const [s, e] of [
+      ["でたらめ", ""],
+      ["2026-11-10", "でたらめ"],
+      ["2026-02-30", ""],
+    ]) {
+      expect(
+        codesOf(
+          fix({
+            closures: `開始日,終了日,名称,対象クラス\r\n${s},${e},行事,\r\n`,
+          }),
+        ),
+        `${s} ${e}`,
+      ).toEqual(["ME414"]);
+    }
+  });
+
+  it("CSV の形が壊れている(引用符が閉じていない)と、行番号つきで ME414", () => {
+    const result = errorsOf(fix({ subjects: '教科名\r\n英語\r\n"数学\r\n' }));
+    expect(result.some((e) => e.code === "ME414")).toBe(true);
+    expect(result.find((e) => e.code === "ME414")?.message).toMatch(
+      new RegExp(`^${MASTER_FILES.subjects} \\d+行目: `),
+    );
   });
 });

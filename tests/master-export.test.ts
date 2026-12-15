@@ -18,6 +18,7 @@ import {
   masterZipAsciiName,
   masterZipName,
 } from "@/lib/domain/master-zip";
+import { MESSAGES } from "@/lib/messages";
 import { excelToolProblems, parseCsv } from "./support/excel-tool";
 import { demoSource, demoTexts } from "./support/master-source";
 
@@ -487,5 +488,574 @@ describe("masterExportRange", () => {
       start: "2027-04-01",
       end: "2028-04-11",
     });
+  });
+});
+
+// 変異テスト(段階 F。2026-12-10)で、見逃した境目。文面・対象・直す場所、並び、行数の上限、
+// マスタにない名前での落ち方。書き出しの規則は、外部設計書 R5-6、08章 8-3。
+describe("buildExport: 検出できなかった境目 (段階 F)", () => {
+  const collator = new Intl.Collator("ja", { numeric: true });
+  const issuesOf = (source: ExportSource, check: number | null) =>
+    buildExport(source).issues.filter((i) => i.check === check);
+  const NAME = (key: MasterFileKey) => MASTER_FILES[key];
+
+  it("1: 文面・対象・直す場所(マスタにない / 無効)", () => {
+    const missing = issuesOf(
+      changed((s) => {
+        s.classes[0].homeRoom = "ない教室";
+      }),
+      1,
+    );
+    expect(missing).toEqual([
+      {
+        level: "error",
+        check: 1,
+        message: "ホームルーム教室「ない教室」が教室マスタにありません",
+        target: demoSource().classes[0].name,
+        fixPath: "/admin/masters/classes",
+      },
+    ]);
+    const inactive = issuesOf(
+      changed((s) => {
+        s.rooms.find((r) => r.name === s.classes[0].homeRoom)!.active = false;
+      }),
+      1,
+    );
+    expect(inactive.map((i) => i.message)).toEqual([
+      `ホームルーム教室「${demoSource().classes[0].homeRoom}」が無効です`,
+    ]);
+  });
+
+  it("2: 文面・直す場所。対象のクラス名は、元の並びに関わらず名前の順", () => {
+    const source = changed((s) => {
+      s.classes[1].homeRoom = s.classes[0].homeRoom;
+      s.classes.reverse();
+    });
+    const room = source.classes.find(
+      (c) => c.name === demoSource().classes[0].name,
+    )!.homeRoom;
+    const names = [
+      demoSource().classes[0].name,
+      demoSource().classes[1].name,
+    ].sort(collator.compare);
+    expect(issuesOf(source, 2)).toEqual([
+      {
+        level: "error",
+        check: 2,
+        message: `ホームルーム教室「${room}」が、同じ年度の複数のクラスで重なっています`,
+        target: names.join("、"),
+        fixPath: "/admin/masters/classes",
+      },
+    ]);
+  });
+
+  it("3・4: 文面・対象・直す場所。講師の行と教室の行は別々に見つける", () => {
+    const no3 = issuesOf(
+      changed((s) => {
+        s.classes[0].teachers.pop();
+      }),
+      3,
+    );
+    const lost = demoSource().classes[0];
+    expect(no3).toEqual([
+      {
+        level: "error",
+        check: 3,
+        message: `「${lost.subjects[lost.subjects.length - 1]}」に、講師の行がありません(「各担当」でもよい)`,
+        target: lost.name,
+        fixPath: "/admin/links?tab=teachers",
+      },
+    ]);
+    const teacherRow = issuesOf(
+      changed((s) => {
+        s.classes[0].teachers.push({
+          subjectName: "ない教科",
+          teacherName: null,
+        });
+      }),
+      4,
+    );
+    expect(teacherRow).toEqual([
+      {
+        level: "error",
+        check: 4,
+        message: "「ない教科」の講師の行があるのに、クラスの教科にありません",
+        target: lost.name,
+        fixPath: "/admin/links?tab=teachers",
+      },
+    ]);
+    const roomRow = issuesOf(
+      changed((s) => {
+        s.classes[0].rooms.push({ subjectName: "ない教科", roomName: null });
+      }),
+      4,
+    );
+    expect(roomRow).toEqual([
+      {
+        level: "error",
+        check: 4,
+        message: "「ない教科」の教室の行があるのに、クラスの教科にありません",
+        target: lost.name,
+        fixPath: "/admin/links?tab=rooms",
+      },
+    ]);
+  });
+
+  it("5: 文面・対象・直す場所(無効な教科・講師・教室)", () => {
+    const first = demoSource().classes[0];
+    const subject = first.subjects[0];
+    const teacherRow = first.teachers.find((t) => t.teacherName)!;
+    const roomRow = first.rooms.find((r) => r.roomName)!;
+    const bySubject = issuesOf(
+      changed((s) => {
+        s.subjects.find((x) => x.name === subject)!.active = false;
+      }),
+      5,
+    ).filter((i) => i.target === first.name);
+    expect(bySubject).toContainEqual({
+      level: "error",
+      check: 5,
+      message: `無効な教科「${subject}」が、クラスの教科に残っています`,
+      target: first.name,
+      fixPath: "/admin/links?tab=subjects",
+    });
+    const byTeacher = issuesOf(
+      changed((s) => {
+        s.teachers.find(
+          (t) => t.displayName === teacherRow.teacherName,
+        )!.active = false;
+      }),
+      5,
+    ).filter((i) => i.target === first.name);
+    expect(byTeacher).toContainEqual({
+      level: "error",
+      check: 5,
+      message: `無効な講師「${teacherRow.teacherName}」が、「${teacherRow.subjectName}」の講師に残っています`,
+      target: first.name,
+      fixPath: "/admin/links?tab=teachers",
+    });
+    const byRoom = issuesOf(
+      changed((s) => {
+        s.rooms.find((r) => r.name === roomRow.roomName)!.active = false;
+      }),
+      5,
+    ).filter((i) => i.target === first.name);
+    expect(byRoom).toContainEqual({
+      level: "error",
+      check: 5,
+      message: `無効な教室「${roomRow.roomName}」が、「${roomRow.subjectName}」の教室に残っています`,
+      target: first.name,
+      fixPath: "/admin/links?tab=rooms",
+    });
+  });
+
+  it("5: 名前がマスタに全くない教科・講師・教室でも、落ちずに 5 で止める", () => {
+    const first = demoSource().classes[0];
+    const teacherName = first.teachers.find((t) => t.teacherName)!.teacherName;
+    const roomName = first.rooms.find((r) => r.roomName)!.roomName;
+    const cases = [
+      changed((s) => {
+        s.subjects = s.subjects.filter((x) => x.name !== first.subjects[0]);
+      }),
+      changed((s) => {
+        s.teachers = s.teachers.filter((t) => t.displayName !== teacherName);
+      }),
+      changed((s) => {
+        s.rooms = s.rooms.filter((r) => r.name !== roomName);
+      }),
+    ];
+    for (const source of cases) {
+      const result = buildExport(source);
+      expect(result.issues.map((i) => i.check)).toContain(5);
+      expect(result.files).toBeNull();
+    }
+  });
+
+  it("同じ休み・行事の重複: 文面と対象(全校は「全校」、クラスの分はクラス名)。1日だけの休みの 2 通りの書き方も同じ行", () => {
+    const className = demoSource().classes[0].name;
+    const whole = issuesOf(
+      changed((s) => {
+        s.closures = [
+          {
+            startDate: "2026-11-03",
+            endDate: null,
+            name: "文化の日",
+            className: null,
+          },
+          {
+            startDate: "2026-11-03",
+            endDate: "2026-11-03",
+            name: "文化の日",
+            className: null,
+          },
+        ];
+      }),
+      null,
+    );
+    expect(whole).toEqual([
+      {
+        level: "error",
+        check: null,
+        message:
+          "同じ休み・行事が重複しています(2026-11-03 文化の日)。ツールは、同じ行を受け付けません",
+        target: "全校",
+        fixPath: "/admin/closures",
+      },
+    ]);
+    const ofClass = issuesOf(
+      changed((s) => {
+        s.closures = [
+          { startDate: "2026-11-03", endDate: null, name: "遠足", className },
+          { startDate: "2026-11-03", endDate: null, name: "遠足", className },
+        ];
+      }),
+      null,
+    );
+    expect(ofClass.map((i) => i.target)).toEqual([className]);
+  });
+
+  it("休み・行事の重複の判定は、欄の切れ目を見る(「ab」+「c」と「a」+「bc」は別の行)", () => {
+    const source = changed((s) => {
+      s.classes = s.classes.slice(0, 2);
+      s.classes[0].name = "c";
+      s.classes[1].name = "bc";
+      s.closures = [
+        { startDate: "2026-11-03", endDate: null, name: "ab", className: "c" },
+        { startDate: "2026-11-03", endDate: null, name: "a", className: "bc" },
+      ];
+    });
+    const result = buildExport(source);
+    expect(result.issues).toEqual([]);
+    expect(result.rowCounts.closures).toBe(2);
+  });
+
+  it("休み・行事は、日付・名前・クラスの順に並べる(元の並びに関わらず)", () => {
+    const [c0, c1] = [
+      demoSource().classes[0].name,
+      demoSource().classes[1].name,
+    ].sort(collator.compare);
+    const closure = (
+      startDate: string,
+      name: string,
+      className: string | null,
+    ) => ({
+      startDate,
+      endDate: null,
+      name,
+      className,
+    });
+    const source = changed((s) => {
+      s.closures = [
+        closure("2026-11-04", "あ", null),
+        closure("2026-11-03", "ぼ", null),
+        closure("2026-11-03", "あ", c1),
+        closure("2026-11-03", "あ", c0),
+        closure("2026-11-03", "あ", null),
+      ];
+    });
+    const files = buildExport(source).files!;
+    const rows = parseCsv(
+      files.find((f) => f.key === "closures")!.content.slice(1),
+    )
+      .slice(1)
+      .map((r) => [r[0], r[2], r[3]]);
+    expect(rows).toEqual([
+      ["2026-11-03", "あ", ""],
+      ["2026-11-03", "あ", c0],
+      ["2026-11-03", "あ", c1],
+      ["2026-11-03", "ぼ", ""],
+      ["2026-11-04", "あ", ""],
+    ]);
+  });
+
+  it("元の並びを逆にしても、8 つのファイルは同じ中身(並びは名前の順で決まる)", () => {
+    const base = buildExport(demoSource()).files!;
+    const reversed = buildExport(
+      changed((s) => {
+        s.rooms.reverse();
+        s.teachers.reverse();
+        s.subjects.reverse();
+        s.closures.reverse();
+        s.classes.reverse();
+        for (const c of s.classes) {
+          c.subjects.reverse();
+          c.teachers.reverse();
+          c.rooms.reverse();
+        }
+      }),
+    ).files!;
+    for (const file of base) {
+      expect(reversed.find((f) => f.key === file.key)!.content, file.name).toBe(
+        file.content,
+      );
+    }
+  });
+
+  it("同じクラス・教科に講師や教室が 2 つあれば、名前の順(3 列目で決める)", () => {
+    const first = demoSource().classes[0];
+    const subject = first.subjects[0];
+    const source = changed((s) => {
+      const [lo, hi] = s.teachers
+        .map((t) => t.displayName)
+        .sort(collator.compare)
+        .filter((_, i, all) => i === 0 || i === all.length - 1);
+      const [loRoom, hiRoom] = s.rooms
+        .map((r) => r.name)
+        .sort(collator.compare)
+        .filter((_, i, all) => i === 0 || i === all.length - 1);
+      const c = s.classes[0];
+      c.teachers = c.teachers.filter((t) => t.subjectName !== subject);
+      c.teachers.push(
+        { subjectName: subject, teacherName: hi },
+        { subjectName: subject, teacherName: lo },
+      );
+      c.rooms = c.rooms.filter((r) => r.subjectName !== subject);
+      c.rooms.push(
+        { subjectName: subject, roomName: hiRoom },
+        { subjectName: subject, roomName: loRoom },
+      );
+    });
+    const files = buildExport(source).files!;
+    const pick = (key: MasterFileKey) =>
+      parseCsv(files.find((f) => f.key === key)!.content.slice(1))
+        .slice(1)
+        .filter((r) => r[0] === first.name && r[1] === subject)
+        .map((r) => r[2]);
+    const teachers = pick("subjectTeachers");
+    const rooms = pick("subjectRooms");
+    expect(teachers).toHaveLength(2);
+    expect(rooms).toHaveLength(2);
+    expect(teachers).toEqual([...teachers].sort(collator.compare));
+    expect(rooms).toEqual([...rooms].sort(collator.compare));
+  });
+
+  it("教室の並びは、数字を大きさで比べる(教室2 の次が 教室10)", () => {
+    const source = changed((s) => {
+      for (const name of ["教室10", "教室2", "教室1"]) {
+        s.rooms.push({
+          name,
+          building: null,
+          kind: "FREE",
+          note: null,
+          active: true,
+        });
+      }
+    });
+    const rooms = parseCsv(
+      buildExport(source)
+        .files!.find((f) => f.key === "rooms")!
+        .content.slice(1),
+    )
+      .slice(1)
+      .map((r) => r[0]);
+    expect(rooms.indexOf("教室1")).toBeLessThan(rooms.indexOf("教室2"));
+    expect(rooms.indexOf("教室2")).toBeLessThan(rooms.indexOf("教室10"));
+  });
+
+  it("教室の棟・備考が空(null)なら、空の欄で書く。種別は日本語", () => {
+    const source = changed((s) => {
+      s.rooms.push({
+        name: "予備室",
+        building: null,
+        kind: "FREE",
+        note: null,
+        active: true,
+      });
+    });
+    const rooms = parseCsv(
+      buildExport(source)
+        .files!.find((f) => f.key === "rooms")!
+        .content.slice(1),
+    ).slice(1);
+    expect(rooms.find((r) => r[0] === "予備室")).toEqual([
+      "予備室",
+      "",
+      "空き教室",
+      "",
+    ]);
+  });
+
+  it("行数の上限: マスタ 100・紐づけ 1,000 の 7 つ全部で、文面と直す場所が出る。ちょうどの行数は止めない", () => {
+    const rule: Record<string, [MasterFileKey, number, string]> = {
+      classes: ["classes", 100, "/admin/masters/classes"],
+      teachers: ["teachers", 100, "/admin/masters/teachers"],
+      subjects: ["subjects", 100, "/admin/masters/subjects"],
+      rooms: ["rooms", 100, "/admin/masters/rooms"],
+      classSubjects: ["classSubjects", 1000, "/admin/links?tab=subjects"],
+      subjectTeachers: ["subjectTeachers", 1000, "/admin/links?tab=teachers"],
+      subjectRooms: ["subjectRooms", 1000, "/admin/links?tab=rooms"],
+    };
+    const fill = (key: MasterFileKey, total: number) =>
+      changed((s) => {
+        const add = (have: number) =>
+          Array.from({ length: Math.max(0, total - have) }, (_, i) => i);
+        if (key === "classes") {
+          s.classes.push(
+            ...add(s.classes.length).map((i) => ({
+              name: `追加${i}`,
+              homeRoom: s.rooms[0].name,
+              subjects: [],
+              teachers: [],
+              rooms: [],
+            })),
+          );
+        } else if (key === "teachers") {
+          s.teachers.push(
+            ...add(s.teachers.length).map((i) => ({
+              displayName: `講師${i}`,
+              active: true,
+            })),
+          );
+        } else if (key === "subjects") {
+          s.subjects.push(
+            ...add(s.subjects.length).map((i) => ({
+              name: `教科${i}`,
+              active: true,
+            })),
+          );
+        } else if (key === "rooms") {
+          s.rooms.push(
+            ...add(s.rooms.length).map((i) => ({
+              name: `追加室${i}`,
+              building: null,
+              kind: "FREE" as const,
+              note: null,
+              active: true,
+            })),
+          );
+        } else {
+          const c = s.classes[0];
+          const sub = c.subjects[0];
+          const have = s.classes.reduce(
+            (n, x) =>
+              n +
+              (key === "classSubjects"
+                ? x.subjects.length
+                : key === "subjectTeachers"
+                  ? x.teachers.length
+                  : x.rooms.length),
+            0,
+          );
+          const extra = add(have);
+          if (key === "classSubjects")
+            c.subjects.push(...extra.map((i) => `追加教科${i}`));
+          if (key === "subjectTeachers")
+            c.teachers.push(
+              ...extra.map(() => ({ subjectName: sub, teacherName: null })),
+            );
+          if (key === "subjectRooms")
+            c.rooms.push(
+              ...extra.map(() => ({ subjectName: sub, roomName: null })),
+            );
+        }
+      });
+    for (const [key, limit, fixPath] of Object.values(rule)) {
+      const over = issuesOf(fill(key, limit + 1), 7).filter(
+        (i) => i.target === NAME(key),
+      );
+      expect(over, key).toEqual([
+        {
+          level: "error",
+          check: 7,
+          message: `${limit}行までです(${limit + 1}行)。ツールの表の上限です`,
+          target: NAME(key),
+          fixPath,
+        },
+      ]);
+      expect(
+        issuesOf(fill(key, limit), 7).filter((i) => i.target === NAME(key)),
+        `${key} ちょうど`,
+      ).toEqual([]);
+    }
+  });
+
+  it("休み・行事の上限と警告: 200 行まで・180 行ちょうどは警告なし・文面と直す場所", () => {
+    const rows = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        startDate: `2026-${String(4 + Math.floor(i / 28)).padStart(2, "0")}-${String((i % 28) + 1).padStart(2, "0")}`,
+        endDate: null,
+        name: `行事${i}`,
+        className: null,
+      }));
+    const at = (count: number) =>
+      buildExport(
+        changed((s) => {
+          s.closures = rows(count);
+        }),
+      );
+    expect(at(180).issues).toEqual([]);
+    expect(at(181).issues).toEqual([
+      {
+        level: "warning",
+        check: 6,
+        message: MESSAGES.MW503(181),
+        target: NAME("closures"),
+        fixPath: "/admin/closures",
+      },
+    ]);
+    expect(at(201).issues).toContainEqual({
+      level: "error",
+      check: 6,
+      message: "200行までです(201行)。ツールの表の上限です",
+      target: NAME("closures"),
+      fixPath: "/admin/closures",
+    });
+  });
+
+  it("紐づけが 180 行を超えても、休み・行事の警告は出ない(警告は休み・行事だけ)", () => {
+    const result = buildExport(
+      changed((s) => {
+        const c = s.classes[0];
+        c.rooms.push(
+          ...Array.from({ length: 300 }, () => ({
+            subjectName: c.subjects[0],
+            roomName: null,
+          })),
+        );
+      }),
+    );
+    expect(result.issues.filter((i) => i.level === "warning")).toEqual([]);
+  });
+
+  it("空のファイル: 文面と直す場所(休み・行事と講師)", () => {
+    const closures = issuesOf(
+      changed((s) => {
+        s.closures = [];
+      }),
+      null,
+    );
+    expect(closures).toEqual([
+      {
+        level: "error",
+        check: null,
+        message:
+          "データの行がありません。ツールは、空のファイルを受け付けません",
+        target: NAME("closures"),
+        fixPath: "/admin/closures",
+      },
+    ]);
+    const teachers = issuesOf(
+      changed((s) => {
+        s.teachers = [];
+      }),
+      null,
+    ).filter((i) => i.target === NAME("teachers"));
+    expect(teachers.map((i) => i.fixPath)).toEqual(["/admin/masters/teachers"]);
+  });
+
+  it("書いたものの読み直しで見つけたもの: 対象は「書き出すファイル」、直す場所は空", () => {
+    const issues = buildExport(
+      changed((s) => {
+        s.teachers.push({ displayName: "外部講師", active: true });
+      }),
+    ).issues;
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({
+      level: "error",
+      check: null,
+      target: "書き出すファイル",
+      fixPath: "",
+    });
+    expect(issues[0].message.length).toBeGreaterThan(0);
   });
 });

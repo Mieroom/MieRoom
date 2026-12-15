@@ -80,6 +80,29 @@ describe("教室の規則", () => {
     ]);
     expect(parseRoom({ ...room, name: "😀".repeat(20) }).ok).toBe(true);
   });
+  it("棟・備考は、入っていれば前後の空白を取って保存する(空のときだけ null)", () => {
+    expect(
+      parseRoom({ ...room, building: " 本館 ", note: "　窓あり " }),
+    ).toEqual({
+      ok: true,
+      value: { name: "304", building: "本館", kind: "FREE", note: "窓あり" },
+    });
+  });
+  it("分類は2つとも保存できる(ホームルームも)", () => {
+    expect(parseRoom({ ...room, roomKind: "HOMEROOM" })).toMatchObject({
+      ok: true,
+      value: { kind: "HOMEROOM" },
+    });
+    expect(parseRoom({ ...room, roomKind: "FREE" })).toMatchObject({
+      ok: true,
+      value: { kind: "FREE" },
+    });
+  });
+  it("「ー」だけが不可。ほかの文字と一緒なら、「ー」や「-」で終わってもよい", () => {
+    for (const name of ["あー", "304-", "Ａ－", "室ｰ"]) {
+      expect(parseRoom({ ...room, name }).ok, name).toBe(true);
+    }
+  });
   it("必須・「ー」は不可・分類は2つのどちらか", () => {
     expect(fields(parseRoom({ ...room, name: " " }))).toEqual(["name"]);
     for (const dash of ["ー", "－", "-"]) {
@@ -117,6 +140,15 @@ describe("講師の規則", () => {
     ]);
     expect(messages({ displayName: "" })).toEqual([MESSAGES.ME501]);
   });
+  it("どの誤りも、項目名は displayName(画面で、講師の欄に赤く出すため)", () => {
+    for (const displayName of ["", "各担当", "外部講師", "田村、山田"]) {
+      const result = parseTeacher({ displayName });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.errors.map((e) => e.field)).toEqual(["displayName"]);
+      }
+    }
+  });
 });
 
 describe("教科の規則", () => {
@@ -148,6 +180,15 @@ describe("クラスの規則", () => {
       },
     });
     expect(parseClass({ ...input, endYear: 2026 }).ok).toBe(true);
+    // 入っていれば、その数で保存する(空のときだけ「なし」)
+    expect(parseClass({ ...input, endYear: "2028" })).toMatchObject({
+      ok: true,
+      value: { startYear: 2026, endYear: 2028 },
+    });
+    expect(parseClass({ ...input, endYear: 2026 })).toMatchObject({
+      ok: true,
+      value: { endYear: 2026 },
+    });
     expect(parseClass({ ...input, startYear: "２０２６" }).ok).toBe(true);
     const errors = (raw: unknown) => {
       const result = parseClass(raw);
@@ -164,6 +205,22 @@ describe("クラスの規則", () => {
     expect(errors({ ...input, startYear: "" })).toEqual([
       `startYear:${MESSAGES.ME501}`,
     ]);
+    // 項目そのものが送られてこなかったときも、未入力として扱う
+    const withoutStart: Record<string, unknown> = { ...input };
+    delete withoutStart.startYear;
+    expect(errors(withoutStart)).toEqual([`startYear:${MESSAGES.ME501}`]);
+    expect(errors({ ...input, startYear: null })).toEqual([
+      `startYear:${MESSAGES.ME501}`,
+    ]);
+    // ちょうど4桁の数字だけ。5桁・前後に文字がついたものは通さない
+    for (const bad of ["20267", "x2026", "2026x", "202"]) {
+      expect(errors({ ...input, startYear: bad }), bad).toEqual([
+        `startYear:${MESSAGES.ME517}`,
+      ]);
+      expect(errors({ ...input, endYear: bad }), bad).toEqual([
+        `endYear:${MESSAGES.ME517}`,
+      ]);
+    }
     expect(errors({ ...input, endYear: "abcd" })).toEqual([
       `endYear:${MESSAGES.ME517}`,
     ]);
@@ -531,5 +588,59 @@ describe("S21 の入り口", () => {
     );
     expect(response.status).toBe(500);
     expect(JSON.stringify(await response.json())).not.toMatch(/postgres|:p@/);
+  });
+});
+
+describe("マスタ: NUL などの制御文字 (DB が受け付けず 500 になっていた)", () => {
+  it("教室: 名前・棟・備考の NUL を取る。NUL だけの名前は ME501", () => {
+    expect(
+      parseRoom({
+        name: "3\u00004",
+        building: "A\u0000棟",
+        note: "メ\u0000モ",
+        roomKind: "FREE",
+      }),
+    ).toEqual({
+      ok: true,
+      value: { name: "34", building: "A棟", kind: "FREE", note: "メモ" },
+    });
+    expect(
+      parseRoom({ name: "\u0000", building: "", note: "", roomKind: "FREE" }),
+    ).toMatchObject({
+      ok: false,
+      errors: [{ field: "name", message: MESSAGES.ME501 }],
+    });
+  });
+  it("棟・備考が NUL だけなら、空 (null) として保存する", () => {
+    expect(
+      parseRoom({
+        name: "304",
+        building: "\u0000",
+        note: "\u0000",
+        roomKind: "FREE",
+      }),
+    ).toMatchObject({ ok: true, value: { building: null, note: null } });
+  });
+  it("講師・教科・クラスの名前も、NUL を取る", () => {
+    expect(parseTeacher({ displayName: "田\u0000村" })).toEqual({
+      ok: true,
+      value: { displayName: "田村" },
+    });
+    expect(parseSubject({ name: "英\u0000語" })).toEqual({
+      ok: true,
+      value: { name: "英語" },
+    });
+    expect(
+      parseClass({
+        name: "デ\u0000ザイン科",
+        homeRoomId: ROOM,
+        startYear: "2026",
+        endYear: "",
+      }),
+    ).toMatchObject({ ok: true, value: { name: "デザイン科" } });
+    expect(parseTeacher({ displayName: "\u0000" })).toMatchObject({
+      ok: false,
+    });
+    expect(parseSubject({ name: "\u0000" })).toMatchObject({ ok: false });
   });
 });

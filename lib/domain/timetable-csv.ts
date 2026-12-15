@@ -139,6 +139,12 @@ export function parseTimetableFile(
     error("ME401", null, MESSAGES.ME401);
     return fail();
   }
+  // NUL 文字 (U+0000) が入っているファイルは、読めないものとして断る。DB は、NUL を含む文字を
+  // 受け付けない (行事名などに入ると 500 になる)。別の文字コード (UTF-16 など) を取り違えたときも、NUL だらけになる。
+  if (text.includes("\u0000")) {
+    error("ME401", null, MESSAGES.ME401);
+    return fail();
+  }
   const grid = Papa.parse<string[]>(text, {
     delimiter: ",",
     skipEmptyLines: false,

@@ -49,7 +49,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
   as("student");
-  mocks.createReservation.mockResolvedValue({ kind: "created", id: "r1" });
+  mocks.createReservation.mockResolvedValue({
+    kind: "created",
+    id: "r1",
+    ids: ["r1"],
+  });
   mocks.withdrawReservation.mockResolvedValue({ kind: "withdrawn" });
 });
 
@@ -113,6 +117,25 @@ describe("S06 申請", () => {
     // 申請者は、ログイン中の人。本文の値は、使われない(createReservation 側の試験で確かめる)
     expect(user).toEqual({ id: "u1", name: "山田", role: "student" });
     expect(body).toMatchObject({ applicantId: "someone-else" });
+  });
+
+  it("まとめて申請できたら(2 件以上)MI105。1 件なら MI101", async () => {
+    mocks.createReservation.mockResolvedValue({
+      kind: "created",
+      id: "r1",
+      ids: ["r1", "r2", "r3"],
+    });
+    const many = await apply(
+      post("/reservations/apply", { entries: [{}, {}, {}] }),
+    );
+    expect(await many.json()).toEqual({ id: "r1", notice: "MI105" });
+    mocks.createReservation.mockResolvedValue({
+      kind: "created",
+      id: "r1",
+      ids: ["r1"],
+    });
+    const one = await apply(post("/reservations/apply", { entries: [{}] }));
+    expect(await one.json()).toEqual({ id: "r1", notice: "MI101" });
   });
 
   it("確認に通らなければ 400 と、項目ごとの文言", async () => {

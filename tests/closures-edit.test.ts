@@ -330,3 +330,45 @@ describe("S23 の入り口", () => {
     });
   });
 });
+
+describe("休み・行事の日付の範囲の端", () => {
+  it("2000-01-01 と 2100-12-31 は、受け付ける", () => {
+    for (const date of ["2000-01-01", "2100-12-31"]) {
+      expect(
+        parseClosure({ startDate: date, endDate: "", name: "端", classId: "" })
+          .ok,
+        date,
+      ).toBe(true);
+    }
+  });
+});
+
+describe("休み・行事: NUL などの制御文字 (DB が受け付けず 500 になっていた)", () => {
+  const input = {
+    startDate: "2026-11-03",
+    endDate: "",
+    name: "文化の日",
+    classId: "",
+  };
+  it("名前の NUL・制御文字は取って、残りを保存する", () => {
+    expect(
+      parseClosure({ ...input, name: "文\u0000化\u0007の日" }),
+    ).toMatchObject({
+      ok: true,
+      value: { name: "文化の日" },
+    });
+  });
+  it("NUL だけの名前は、空として ME501 (500 にしない)", () => {
+    expect(messages({ ...input, name: "\u0000\u0000" })).toEqual([
+      `name:${MESSAGES.ME501}`,
+    ]);
+  });
+  it("文字数は、NUL を取ってから数える (20文字ちょうどに NUL が混ざっても通る)", () => {
+    expect(
+      parseClosure({
+        ...input,
+        name: "あ".repeat(10) + "\u0000" + "い".repeat(10),
+      }).ok,
+    ).toBe(true);
+  });
+});

@@ -6,9 +6,13 @@ import { MESSAGES } from "@/lib/messages";
 
 vi.mock("server-only", () => ({}));
 const db = vi.hoisted(() => ({
-  room: { findFirst: vi.fn() },
+  room: { findMany: vi.fn() },
   lesson: { findMany: vi.fn() },
   reservation: { create: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
+  // まとめて作る処理。本物は、全部を 1 回の処理で作る(1 つでも失敗したら、全部なし)。
+  $transaction: vi.fn(async (operations: Promise<unknown>[]) =>
+    Promise.all(operations),
+  ),
 }));
 vi.mock("@/lib/server/db", () => ({ getDb: () => db }));
 vi.mock("@/lib/server/queries/common", () => ({
@@ -41,7 +45,7 @@ const valid = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  db.room.findFirst.mockResolvedValue({ id: ROOM });
+  db.room.findMany.mockResolvedValue([{ id: ROOM, name: "101" }]);
   db.lesson.findMany.mockResolvedValue([]);
   db.reservation.create.mockResolvedValue({ id: "new-id" });
   overlays.loadDayOverlays.mockResolvedValue({
@@ -53,7 +57,11 @@ beforeEach(() => {
 describe("createReservation", () => {
   it("申請者はログイン中の人。承認待ちで、代理ではなく、氏名をコピーして持つ", async () => {
     const result = await createReservation(USER, valid, NOW);
-    expect(result).toEqual({ kind: "created", id: "new-id" });
+    expect(result).toEqual({
+      kind: "created",
+      id: "new-id",
+      ids: ["new-id"],
+    });
     expect(db.reservation.create).toHaveBeenCalledTimes(1);
     const data = db.reservation.create.mock.calls[0][0].data;
     expect(data).toMatchObject({
@@ -188,22 +196,23 @@ describe("createReservation", () => {
     expect(await createReservation(USER, valid, NOW)).toEqual({
       kind: "created",
       id: "new-id",
+      ids: ["new-id"],
     });
   });
 
   it("無効な教室・存在しない教室・教室IDの形が違うものは ME109(DBを引かない)", async () => {
-    db.room.findFirst.mockResolvedValue(null);
+    db.room.findMany.mockResolvedValue([]);
     const none = await createReservation(USER, valid, NOW);
     expect(none).toMatchObject({ issues: [{ code: "ME109", field: "room" }] });
 
-    db.room.findFirst.mockClear();
+    db.room.findMany.mockClear();
     const bad = await createReservation(
       USER,
       { ...valid, roomId: "x'; DROP TABLE rooms;--" },
       NOW,
     );
     expect(bad).toMatchObject({ issues: [{ code: "ME109" }] });
-    expect(db.room.findFirst).not.toHaveBeenCalled();
+    expect(db.room.findMany).not.toHaveBeenCalled();
     expect(db.reservation.create).not.toHaveBeenCalled();
   });
 
@@ -221,7 +230,7 @@ describe("createReservation", () => {
         kind: "bad_request",
       });
     }
-    expect(db.room.findFirst).not.toHaveBeenCalled();
+    expect(db.room.findMany).not.toHaveBeenCalled();
   });
 
   it("枠は重ねず、並べて保存する。備考の前後の空白は取る", async () => {
@@ -307,5 +316,390 @@ describe("withdrawReservation", () => {
       kind: "refused",
       message: MESSAGES.ME110,
     });
+  });
+});
+
+describe("createReservation: まとめて申請 (entries。2026-12-10)", () => {
+  const entry = (over: Record<string, unknown> = {}) => ({
+    date: "2026-11-16", // Monday
+    slots: ["5", "6"],
+    purpose: "自習",
+    note: "",
+    ...over,
+  });
+  const batch = (...entries: Record<string, unknown>[]) => ({
+    roomId: ROOM,
+    entries,
+  });
+
+  it("全部通れば、件の並びのまま、全部を 1 回の処理で作る。申請者・状態は、どの件も同じ", async () => {
+    let n = 0;
+    db.reservation.create.mockImplementation(async () => ({ id: `id-${++n}` }));
+    const result = await createReservation(
+      USER,
+      batch(
+        entry({ date: "2026-11-16", slots: ["1"], purpose: "就活" }),
+        entry({ date: "2026-11-16", slots: ["4"], purpose: "自習" }),
+        entry({ date: "2026-11-17", slots: ["4"], purpose: "自習" }),
+        entry({
+          date: "2026-11-18",
+          slots: ["2", "4"].slice(0, 1),
+          purpose: "就活",
+        }),
+      ),
+      NOW,
+    );
+    expect(result).toEqual({
+      kind: "created",
+      id: "id-1",
+      ids: ["id-1", "id-2", "id-3", "id-4"],
+    });
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(db.reservation.create).toHaveBeenCalledTimes(4);
+    const written = db.reservation.create.mock.calls.map((c) => c[0].data);
+    expect(
+      written.map((d) => [d.date.toISOString().slice(0, 10), d.purpose]),
+    ).toEqual([
+      ["2026-11-16", "就活"],
+      ["2026-11-16", "自習"],
+      ["2026-11-17", "自習"],
+      ["2026-11-18", "就活"],
+    ]);
+    for (const data of written) {
+      expect(data).toMatchObject({
+        roomId: ROOM,
+        status: "PENDING",
+        proxy: false,
+        applicantId: "user-1",
+        applicantName: "山田 太郎",
+      });
+    }
+  });
+
+  it("1 件でも確認に通らなければ、全部断る(何も作らない)。どの件かを、日付つきで出す", async () => {
+    const result = await createReservation(
+      USER,
+      batch(
+        entry({ date: "2026-11-16" }),
+        entry({ date: "2026-11-16", slots: ["1", "3"] }), // 続いていない (ME104)
+        entry({ date: "2026-11-17", purpose: "" }), // 用途なし (ME107)
+      ),
+      NOW,
+    );
+    expect(result.kind).toBe("invalid");
+    if (result.kind !== "invalid") return;
+    expect(result.issues.map((i) => [i.code, i.entry])).toEqual([
+      ["ME104", 1],
+      ["ME107", 2],
+    ]);
+    expect(result.issues[0].message).toMatch(/^2件目\(11\/16\(月\)\): /);
+    expect(result.issues[1].message).toMatch(/^3件目\(11\/17\(火\)\): /);
+    expect(db.reservation.create).not.toHaveBeenCalled();
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("日ごとの規則を、件の日付ごとに確かめる(過ぎた日・30 日より先の日が混じると、全部断る)", async () => {
+    const result = await createReservation(
+      USER,
+      batch(
+        entry({ date: "2026-11-16" }),
+        entry({ date: "2026-11-09" }), // 過ぎた日 (ME103)
+        entry({ date: "2027-02-01" }), // 30 日より先 (ME102)
+      ),
+      NOW,
+    );
+    expect(result.kind).toBe("invalid");
+    if (result.kind !== "invalid") return;
+    expect(result.issues.map((i) => [i.code, i.entry])).toEqual([
+      ["ME103", 1],
+      ["ME102", 2],
+    ]);
+    expect(db.reservation.create).not.toHaveBeenCalled();
+  });
+
+  it("同じ日で枠が重なる 2 件は、断る (ME112)。同じ日の別の枠は、よい", async () => {
+    const overlap = await createReservation(
+      USER,
+      batch(entry({ slots: ["1", "2"] }), entry({ slots: ["2", "3"] })),
+      NOW,
+    );
+    expect(overlap).toMatchObject({ kind: "invalid" });
+    if (overlap.kind === "invalid") {
+      expect(overlap.issues).toEqual([
+        expect.objectContaining({ code: "ME112", entry: 1, field: "slots" }),
+      ]);
+      expect(overlap.issues[0].message).toContain("1件目と2件目");
+    }
+    expect(db.reservation.create).not.toHaveBeenCalled();
+    const apart = await createReservation(
+      USER,
+      batch(entry({ slots: ["1"] }), entry({ slots: ["4"] })),
+      NOW,
+    );
+    expect(apart.kind).toBe("created");
+  });
+
+  it("教室が使えないことは、1 回だけ出す(件の数だけ出さない)。DB の教室の確認も 1 回", async () => {
+    db.room.findMany.mockResolvedValue([]);
+    const result = await createReservation(
+      USER,
+      batch(
+        entry(),
+        entry({ date: "2026-11-17" }),
+        entry({ date: "2026-11-18" }),
+      ),
+      NOW,
+    );
+    expect(result.kind).toBe("invalid");
+    if (result.kind !== "invalid") return;
+    expect(result.issues.filter((i) => i.code === "ME109")).toHaveLength(1);
+    expect(db.room.findMany).toHaveBeenCalledTimes(1);
+    expect(db.reservation.create).not.toHaveBeenCalled();
+  });
+
+  it("授業・使用止めは、件の日付で確かめる(ある日の授業で、その日の件だけ ME105)", async () => {
+    db.lesson.findMany.mockImplementation(async ({ where }) =>
+      where.date.toISOString().startsWith("2026-11-17")
+        ? [
+            {
+              roomId: ROOM,
+              startMinutes: 13 * 60 + 30,
+              endMinutes: 15 * 60,
+              cancelled: false,
+              class: { name: "A" },
+            },
+          ]
+        : [],
+    );
+    const result = await createReservation(
+      USER,
+      batch(
+        entry({ date: "2026-11-16", slots: ["5", "6"] }),
+        entry({ date: "2026-11-17", slots: ["5", "6"] }),
+      ),
+      NOW,
+    );
+    expect(result.kind).toBe("invalid");
+    if (result.kind !== "invalid") return;
+    expect(result.issues.map((i) => [i.code, i.entry])).toEqual([["ME105", 1]]);
+    expect(db.reservation.create).not.toHaveBeenCalled();
+  });
+
+  it("授業の確認は、違う日ごとに 1 回ずつ(同じ日の件は、まとめて 1 回)", async () => {
+    await createReservation(
+      USER,
+      batch(
+        entry({ date: "2026-11-16", slots: ["1"] }),
+        entry({ date: "2026-11-16", slots: ["4"] }),
+        entry({ date: "2026-11-17", slots: ["1"] }),
+      ),
+      NOW,
+    );
+    expect(db.lesson.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it("上限(10 件)を超えたら、DB を引かずに断る。10 件ちょうどは通る。0 件は断る", async () => {
+    const same = (n: number) =>
+      batch(
+        ...Array.from({ length: n }, (_, i) =>
+          entry({
+            date: `2026-11-${16 + (i % 7)}`,
+            slots: [String((i % 8) + 1)],
+          }),
+        ),
+      );
+    expect(await createReservation(USER, same(11), NOW)).toEqual({
+      kind: "bad_request",
+    });
+    expect(await createReservation(USER, batch(), NOW)).toEqual({
+      kind: "bad_request",
+    });
+    expect(db.room.findMany).not.toHaveBeenCalled();
+    expect((await createReservation(USER, same(10), NOW)).kind).not.toBe(
+      "bad_request",
+    );
+  });
+
+  it("本文に、申請者・状態・代理の印を付けた件があっても、使わない", async () => {
+    await createReservation(
+      USER,
+      batch({
+        ...entry(),
+        applicantId: "someone-else",
+        status: "APPROVED",
+        proxy: true,
+      }),
+      NOW,
+    );
+    expect(db.reservation.create.mock.calls[0][0].data).toMatchObject({
+      status: "PENDING",
+      proxy: false,
+      applicantId: "user-1",
+    });
+  });
+
+  it("途中で作るのに失敗したら、全部なし(1 回の処理の失敗が、そのまま出る)", async () => {
+    db.$transaction.mockRejectedValueOnce(new Error("db down"));
+    await expect(
+      createReservation(
+        USER,
+        batch(entry(), entry({ date: "2026-11-17" })),
+        NOW,
+      ),
+    ).rejects.toThrow("db down");
+  });
+});
+
+describe("createReservation: 件ごとの教室 (2026-12-11)", () => {
+  const ROOM2 = "7c1a3b4d-9b5f-4b4a-9b6d-2f7b1b2e4c22";
+  const entry = (roomId: string, over: Record<string, unknown> = {}) => ({
+    roomId,
+    date: "2026-11-16", // Monday
+    slots: ["5", "6"],
+    purpose: "自習",
+    note: "",
+    ...over,
+  });
+  const twoRooms = () =>
+    db.room.findMany.mockResolvedValue([
+      { id: ROOM, name: "101" },
+      { id: ROOM2, name: "302" },
+    ]);
+
+  it("教室が違う件を、1 回の処理でまとめて作る。件ごとの教室で保存し、教室の確認は 1 回で読む", async () => {
+    twoRooms();
+    let n = 0;
+    db.reservation.create.mockImplementation(async () => ({ id: `id-${++n}` }));
+    const result = await createReservation(
+      USER,
+      {
+        entries: [
+          entry(ROOM),
+          entry(ROOM2, { date: "2026-11-17", slots: ["1"] }),
+          entry(ROOM2, { date: "2026-11-17", slots: ["4"] }),
+        ],
+      },
+      NOW,
+    );
+    expect(result).toEqual({
+      kind: "created",
+      id: "id-1",
+      ids: ["id-1", "id-2", "id-3"],
+    });
+    expect(db.room.findMany).toHaveBeenCalledTimes(1);
+    expect(
+      db.room.findMany.mock.calls[0][0].where.id.in.slice().sort(),
+    ).toEqual([ROOM, ROOM2].sort());
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(
+      db.reservation.create.mock.calls.map((c) => c[0].data.roomId),
+    ).toEqual([ROOM, ROOM2, ROOM2]);
+  });
+
+  it("別の教室なら、同じ日・同じ枠でも、断らない。同じ教室なら、断る (ME112)", async () => {
+    twoRooms();
+    const apart = await createReservation(
+      USER,
+      { entries: [entry(ROOM), entry(ROOM2)] },
+      NOW,
+    );
+    expect(apart.kind).toBe("created");
+    const same = await createReservation(
+      USER,
+      { entries: [entry(ROOM), entry(ROOM2), entry(ROOM)] },
+      NOW,
+    );
+    expect(same.kind).toBe("invalid");
+    if (same.kind === "invalid") {
+      expect(same.issues).toEqual([
+        expect.objectContaining({ code: "ME112", entry: 2 }),
+      ]);
+    }
+  });
+
+  it("授業・使用止めは、教室×日付ごとに確かめる(教室ごとに別の読み込み)。理由に教室名が付く", async () => {
+    twoRooms();
+    db.lesson.findMany.mockImplementation(async ({ where }) =>
+      where.roomId === ROOM2
+        ? [
+            {
+              roomId: ROOM2,
+              startMinutes: 13 * 60 + 30,
+              endMinutes: 15 * 60,
+              cancelled: false,
+              class: { name: "A" },
+            },
+          ]
+        : [],
+    );
+    const result = await createReservation(
+      USER,
+      {
+        entries: [
+          entry(ROOM, { slots: ["5"] }),
+          entry(ROOM2, { slots: ["5"] }),
+        ],
+      },
+      NOW,
+    );
+    expect(result.kind).toBe("invalid");
+    if (result.kind !== "invalid") return;
+    expect(result.issues.map((i) => [i.code, i.entry])).toEqual([["ME105", 1]]);
+    expect(result.issues[0].message).toMatch(/^2件目\(302 11\/16\(月\)\): /);
+    expect(db.lesson.findMany).toHaveBeenCalledTimes(2);
+    expect(db.reservation.create).not.toHaveBeenCalled();
+  });
+
+  it("使えない教室が混じると、その教室の件だけ ME109(教室ごとに 1 回)。全部断る", async () => {
+    // ROOM2 は、DB にない・無効
+    const result = await createReservation(
+      USER,
+      {
+        entries: [
+          entry(ROOM),
+          entry(ROOM2),
+          entry(ROOM2, { date: "2026-11-17" }),
+        ],
+      },
+      NOW,
+    );
+    expect(result.kind).toBe("invalid");
+    if (result.kind !== "invalid") return;
+    expect(result.issues.map((i) => [i.code, i.entry])).toEqual([["ME109", 1]]);
+    expect(db.reservation.create).not.toHaveBeenCalled();
+  });
+
+  it("教室の ID の形が違う件は、DB の教室の確認に出さず、ME109。ほかの教室の件は、そのまま確かめる", async () => {
+    const result = await createReservation(
+      USER,
+      { entries: [entry(ROOM), entry("not-a-uuid")] },
+      NOW,
+    );
+    expect(result.kind).toBe("invalid");
+    expect(db.room.findMany.mock.calls[0][0].where.id.in).toEqual([ROOM]);
+    expect(db.reservation.create).not.toHaveBeenCalled();
+  });
+
+  it("教室は、有効なものだけを引く(無効な教室は、DB の条件で外す)", async () => {
+    await createReservation(USER, { entries: [entry(ROOM)] }, NOW);
+    expect(db.room.findMany.mock.calls[0][0].where).toEqual({
+      id: { in: [ROOM] },
+      active: true,
+    });
+  });
+
+  it("全部の件に教室がなく、全体の roomId もなければ、bad_request", async () => {
+    expect(
+      await createReservation(
+        USER,
+        {
+          entries: [
+            { date: "2026-11-16", slots: ["1"], purpose: "自習", note: "" },
+          ],
+        },
+        NOW,
+      ),
+    ).toEqual({ kind: "bad_request" });
+    expect(db.room.findMany).not.toHaveBeenCalled();
   });
 });

@@ -65,7 +65,7 @@ export async function seedReservation(
   return id;
 }
 
-/** 空き教室 (S04) の、1 つの教室のカードの、前半・後半の状態の文字の数を確かめる。 */
+/** 空き教室 (S04, 時限表) の、1 つの教室の、1限の前半・後半 (2 つのマス) の状態の文字の数を確かめる。 */
 export async function expectRoomSlots(
   page: Page,
   date: string,
@@ -73,12 +73,11 @@ export async function expectRoomSlots(
   expected: { text: string; count: number },
 ): Promise<void> {
   await page.goto(`/rooms?date=${date}&period=1&all=1`);
-  const card = page
-    .locator("div.flex-col", {
-      has: page.getByText(roomName, { exact: true }),
-    })
-    .last(); // いちばん内側 (その教室のカード)
-  await expect(card.getByText(expected.text, { exact: true })).toHaveCount(
+  const cells = page
+    .getByRole("row")
+    .filter({ has: page.getByText(roomName, { exact: true }) })
+    .locator("td:nth-child(2), td:nth-child(3)");
+  await expect(cells.getByText(expected.text, { exact: true })).toHaveCount(
     expected.count,
   );
 }

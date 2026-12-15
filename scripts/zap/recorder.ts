@@ -93,6 +93,27 @@ export type RequestStats = {
   errorPaths: string[];
 };
 
+/**
+ * アプリ自身が、管理者の画面 (/admin 以下) に 200 を返した要求。ログインなしの回で、1 件でもあれば重大。
+ * 中継の記録は、アプリの返答そのもの(転送先を辿った結果ではない)なので、ZAP の記録 (HAR) と違い、
+ * 「権限がなくログインへ転送された先のログイン画面」を、管理者の画面の 200 と取り違えない。
+ * 大文字・小文字、前に付いた / 、パーセントで書いた文字は、同じ管理者の画面として数える。
+ */
+export function adminPagesServed(records: readonly RequestRecord[]): string[] {
+  return records
+    .filter((record) => {
+      if (record.status !== 200) return false;
+      let path = record.url.split("?")[0];
+      try {
+        path = decodeURIComponent(path);
+      } catch {
+        // 壊れたパーセントの書き方は、そのまま見る
+      }
+      return /^\/+admin(\/|$)/i.test(path);
+    })
+    .map((record) => `${record.method} ${record.url.slice(0, 100)}`);
+}
+
 /** 中継の記録 (1 行 1 件) の件数。500 台のパス (問い合わせは除く) は、多い順に 5 つまで。 */
 export function requestStats(records: RequestRecord[]): RequestStats {
   const errors = new Map<string, number>();

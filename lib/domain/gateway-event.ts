@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isLocationExpired } from "./gateway-liveness";
+import { hasControl } from "./text";
 
 // 校内PCのゲートウェイから届く、教員位置のイベント (依頼文書「教員位置情報連携 API 要件定義メモ」
 // 版1.0, 2026-11-06)。位置の判定 (3回連続で確定、15秒で unknown、60秒で offline) はゲートウェイが
@@ -29,7 +30,13 @@ export const gatewayEventSchema = z.object({
   gatewayId: z.string().min(1).max(64),
   // The minor of an iBeacon is 16 bits.
   minor: z.number().int().min(0).max(65535),
-  roomId: z.string().min(1).max(64).nullable(),
+  // NUL などの制御文字が入った ID は、DB が受け付けず 500 になるので、ここで断る (400)。
+  roomId: z
+    .string()
+    .min(1)
+    .max(64)
+    .refine((value) => !hasControl(value))
+    .nullable(),
   previousRoomId: z.string().max(64).nullable().optional(),
   status: z.enum(LOCATION_STATUSES),
   previousStatus: z.enum(LOCATION_STATUSES).nullable().optional(),

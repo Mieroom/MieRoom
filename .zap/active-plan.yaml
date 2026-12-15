@@ -30,9 +30,32 @@ jobs:
         matchType: req_header
         matchString: "Origin"
         replacementString: "http://localhost:3200"
+      # 機器向けの入り口 (/api/gateway/*) にだけ、検査用のダミーの鍵と ID を付ける。付けないと、鍵の確認
+      # (401) で止まって、中身の検証と書き込みまで攻撃が届かない。値はワークフローが環境変数で渡す
+      # (scripts/zap/gateway.ts)。ほかの入り口には送らない (url で絞る)。
+      - description: "gateway key"
+        url: "http://localhost:3200/api/gateway/.*"
+        matchType: req_header
+        matchString: "Authorization"
+        replacementString: "Bearer ${ZAP_GATEWAY_KEY}"
+      - description: "gateway id"
+        url: "http://localhost:3200/api/gateway/.*"
+        matchType: req_header
+        matchString: "X-Gateway-Id"
+        replacementString: "${ZAP_GATEWAY_ID}"
+  # 画面のリンクをたどるだけでは見つからない、書き込みの入り口 (JSON の POST など) を教える。
+  # 定義は、ワークフローが scripts/zap/openapi.ts で作って、このフォルダに置く。
+  - type: openapi
+    parameters:
+      apiFile: /zap/wrk/openapi.json
+      targetUrl: "http://localhost:3200"
+      context: ci
   - type: spider
     parameters:
       context: ci
+      # モニターの画面 (合言葉つき。ログインなし)。リンクからは見つからないので、最初に開く URL として教える。
+      # 合言葉は、ワークフローが環境変数で渡すダミー (scripts/zap/gateway.ts。準備が DB に登録する)。
+      url: "http://localhost:3200/monitor/${ZAP_MONITOR_PASSPHRASE}"
       maxDuration: 5
       logoutAvoidance: true
   - type: passiveScan-wait
@@ -41,9 +64,12 @@ jobs:
   - type: activeScan
     parameters:
       context: ci
-      maxScanDurationInMins: 30
-      # DOM 型 XSS (40026) はブラウザを使うので長い。3 分では途中で飛ばされた (2026-12-07)
-      maxRuleDurationInMins: 10
+      # 全体の上限。2 回目の管理者の回は、規則の時間の合計が約 18 分 (うち DOM 型 XSS が 10 分)。
+      # DOM 型 XSS を 20 分まで認めるので、全体も 30 → 45 分に延ばす (2026-12-10)。
+      maxScanDurationInMins: 45
+      # DOM 型 XSS (40026) はブラウザを使うので長い。3 分 (2026-12-07)、10 分 (同日) でも、途中で飛ばされた。
+      # 2 回目の管理者の回の統計で、10 分ちょうど (620 秒) で打ち切られていた (2026-12-10)。
+      maxRuleDurationInMins: 20
       # 攻撃の要求に X-ZAP-Scan-ID を付ける (通信の記録に、攻撃が入っているかを数えるため)
       injectPluginIdInHeader: true
   - type: passiveScan-wait

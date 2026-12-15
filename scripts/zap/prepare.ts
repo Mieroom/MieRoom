@@ -1,18 +1,33 @@
 // ZAP の検査の準備: 使い捨ての DB を、画面を通すテストと同じ内容にして、管理者のログインの印 (cookie) を作る。
 // 接続先は、e2e の安全装置を通ったものだけ (DB を空にするので、外の DB なら、何もせず止まる)。
 //
-//   npx tsx scripts/zap/prepare.ts <cookie を書くファイル>
+//   npx tsx scripts/zap/prepare.ts <cookie を書くファイル> [student|teacher|admin]   (省略は admin)
 
 import { readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { withDb } from "../../e2e/support/db";
 import globalSetup from "../../e2e/support/global-setup";
+import { ZAP_MONITOR_PASSPHRASE } from "./dummy";
 
 async function main() {
-  const [output] = process.argv.slice(2);
+  const [output, role = "admin"] = process.argv.slice(2);
   if (!output) {
-    throw new Error("使い方: tsx scripts/zap/prepare.ts <出力のファイル>");
+    throw new Error(
+      "使い方: tsx scripts/zap/prepare.ts <出力のファイル> [student|teacher|admin]",
+    );
+  }
+  if (role !== "student" && role !== "teacher" && role !== "admin") {
+    throw new Error("役割は student・teacher・admin のどれか");
   }
   await globalSetup();
-  const state = JSON.parse(readFileSync("e2e/.auth/admin.json", "utf8")) as {
+  // 検査用のモニター (合言葉は、ダミー)。合言葉が合ったときの返答にも、攻撃を届かせる。
+  await withDb((db) =>
+    db.query(
+      "INSERT INTO monitors (id, name, passphrase, active) VALUES ($1, $2, $3, true)",
+      [randomUUID(), "検査用", ZAP_MONITOR_PASSPHRASE],
+    ),
+  );
+  const state = JSON.parse(readFileSync(`e2e/.auth/${role}.json`, "utf8")) as {
     cookies: { name: string; value: string }[];
   };
   const { name, value } = state.cookies[0];

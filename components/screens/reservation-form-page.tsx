@@ -1,18 +1,17 @@
 import "server-only";
-import { parsePeriodNo } from "@/lib/domain/periods";
-import { checkApplicationDate } from "@/lib/domain/reservation-rules";
+import { parseSlotNos } from "@/lib/domain/periods";
 import {
-  addDays,
-  fiscalYearOfDate,
-  isSchoolDate,
-  schoolToday,
-} from "@/lib/domain/school-date";
-import { listSchoolClosures } from "@/lib/server/queries/common";
-import { loadRoomRows } from "@/lib/server/queries/lessons";
-import { loadApprovalFacts } from "@/lib/server/queries/review";
-import { SLOTS } from "@/lib/domain/periods";
-import { one } from "@/lib/url";
+  APPLICATION_WINDOW_DAYS,
+  firstApplicableDate,
+} from "@/lib/domain/reservation-rules";
+import { initialSlots } from "@/lib/domain/room-status";
+import { parseEntriesParam, resolveRuns } from "@/lib/domain/room-picks";
+import { statusesOf } from "@/lib/domain/room-window";
+import { addDays, isSchoolDate, schoolToday } from "@/lib/domain/school-date";
+import { listSchoolClosures, loadRoomList } from "@/lib/server/queries/common";
+import { loadRoomsWindow } from "@/lib/server/queries/reservations";
 import { getCurrentUser } from "@/lib/server/session";
+import { one } from "@/lib/url";
 import { ReservationFormView } from "./reservation-form-view";
 
 // Data for S06 and S12, which share their items and rules (R4-9).
@@ -28,46 +27,55 @@ export async function ReservationFormPage({
 }) {
   const now = new Date();
   const today = schoolToday(now);
-  const requestedDate = one(params.date);
-  const date = isSchoolDate(requestedDate) ? requestedDate : addDays(today, 1);
-  // The rooms with the state of every slot of the day: 授業, 使用止め, 予約 (R4-1).
-  const [{ rooms }, closures, user] = await Promise.all([
-    loadRoomRows(date, fiscalYearOfDate(date), now),
-    listSchoolClosures(addDays(date, -60), date),
+  const lastDate = addDays(today, APPLICATION_WINDOW_DAYS);
+  // 申請できる日 (今日から 30 日先まで)。まとめて申請する画面が、日付も教室も変えても読み込み直さないよう、
+  // 全部の教室の、その全部の日の枠の状態を、最初に読む。休み・行事は、その前の営業日 (R4-3) を求めるために、60 日前から。
+  const dates = Array.from({ length: APPLICATION_WINDOW_DAYS + 1 }, (_, i) =>
+    addDays(today, i),
+  );
+  const [closures, rooms, user] = await Promise.all([
+    listSchoolClosures(addDays(today, -60), lastDate),
+    loadRoomList(),
     getCurrentUser(),
   ]);
+  const roomIds = rooms.map((room) => room.id);
+  const windows = await loadRoomsWindow(roomIds, dates, now);
+
+  const requestedDate = one(params.date);
+  // Without a date: the first 営業日 that can be applied for now (R4-2, R4-3).
+  const defaultDate = firstApplicableDate(now, closures) ?? addDays(today, 1);
+  const date = isSchoolDate(requestedDate) ? requestedDate : defaultDate;
   const requestedRoom = one(params.room);
   const roomId = rooms.find((room) => room.id === requestedRoom)?.id ?? null;
-  // MW203 (S12 only): for each slot, the homeroom classes that have a lesson without a room.
-  let homeroomNotes: Record<number, string[]> | undefined;
-  if (mode === "proxy" && roomId !== null) {
-    const facts = await loadApprovalFacts(
-      SLOTS.map((slot) => ({
-        key: String(slot.no),
-        roomId,
-        date,
-        slots: [slot.no],
-      })),
-      now,
-    );
-    homeroomNotes = Object.fromEntries(
-      SLOTS.map((slot) => [
-        slot.no,
-        facts.get(String(slot.no))?.homeroomClassesWithUndecidedLesson ?? [],
-      ]),
-    );
-  }
+
+  // S04 で選んだ予約(?e=教室.日付.枠,…)。あれば、その件を順に入力する。教室がない件は読み捨て、
+  // 授業・使用止めで選べない枠は外す(外した数は、画面に出す)。
+  const { queue, dropped } = resolveRuns(
+    parseEntriesParam(one(params.e)),
+    new Set(roomIds),
+    (run) => {
+      const statuses = statusesOf(windows, run.roomId, run.date, today);
+      return statuses ? initialSlots(statuses, run.slots) : run.slots;
+    },
+  );
+
+  // 入力欄の最初: ?e= があれば、その最初の件。なければ、?room・?date・?slot(古い形の入口)。
+  const first = queue[0];
   return (
     <ReservationFormView
       mode={mode}
-      rooms={rooms}
-      roomId={roomId}
-      date={date}
+      rooms={rooms.map(({ id, name, building }) => ({ id, name, building }))}
+      roomId={first?.roomId ?? roomId}
+      date={first?.date ?? date}
       today={today}
-      periodNo={parsePeriodNo(one(params.period))}
-      check={checkApplicationDate(date, now, closures)}
+      nowIso={now.toISOString()}
+      closures={closures}
+      windows={windows}
+      slotNos={first ? first.slots : parseSlotNos(params.slot)}
+      queue={queue.slice(1)}
+      pickCount={queue.length}
+      droppedSlots={dropped}
       basePath={basePath}
-      homeroomNotes={homeroomNotes}
       applicantName={user?.name}
     />
   );

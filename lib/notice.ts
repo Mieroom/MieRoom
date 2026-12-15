@@ -4,11 +4,13 @@ import { MESSAGES } from "./messages";
 // so only the ones listed here are accepted; anything else shows nothing.
 const NOTICES: Record<string, string> = {
   MI101: MESSAGES.MI101,
+  MI105: MESSAGES.MI105,
   MI102: MESSAGES.MI102,
   MI201: MESSAGES.MI201,
   MI202: MESSAGES.MI202,
   MI203: MESSAGES.MI203,
   MI204: MESSAGES.MI204,
+  MI205: MESSAGES.MI205,
   MI301: MESSAGES.MI301,
   MI302: MESSAGES.MI302,
   MI501: MESSAGES.MI501,

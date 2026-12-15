@@ -45,6 +45,23 @@ describe("gatewayEventSchema (依頼文書 6, 7)", () => {
     expect(valid(STATUS_EVENT)).toBe(true);
   });
 
+  it("教室 ID に NUL などの制御文字があるものは、受け付けない (DB が NUL を受け付けず 500 になっていた)。ID は取らずに断る", () => {
+    for (const roomId of [
+      "3\u000004",
+      "\u0000",
+      "room\n102",
+      "room\t102",
+      "room-102\u007f",
+    ]) {
+      expect(valid({ ...LOCATION_EVENT, roomId })).toBe(false);
+    }
+    // 比較: 制御文字のない ID と、null (検知エリア外) は、いままでどおり
+    expect(valid({ ...LOCATION_EVENT, roomId: "304" })).toBe(true);
+    expect(valid({ ...LOCATION_EVENT, roomId: null, status: "offline" })).toBe(
+      true,
+    );
+  });
+
   it("初回の位置確定(previousRoomId が null)と、previous の省略を受け付ける", () => {
     expect(
       valid({ ...LOCATION_EVENT, previousRoomId: null, previousStatus: null }),
@@ -248,5 +265,16 @@ describe("authenticateGateway (依頼文書 5)", () => {
     expect(
       authenticateGateway(new Headers(), { apiKey: "", gatewayId: "" }),
     ).toBe("disabled");
+  });
+});
+
+describe("先の時刻の許容は、5分", () => {
+  it("5分ちょうど先はそのまま、それを超えると、いまにする", () => {
+    const now = new Date("2026-11-06T00:30:00.000Z");
+    const edge = new Date("2026-11-06T00:35:00.000Z");
+    expect(effectiveOccurredAt(edge, now)).toEqual(edge);
+    expect(
+      effectiveOccurredAt(new Date("2026-11-06T00:35:00.001Z"), now),
+    ).toEqual(now);
   });
 });

@@ -47,15 +47,17 @@ import type { Role } from "@/lib/auth/policy";
 import { monthWindow } from "@/lib/domain/import-window";
 import { MASTER_FILES } from "@/lib/domain/master-csv";
 import type { ExportIssue } from "@/lib/domain/master-export";
+import { parseEntriesParam, resolveRuns } from "@/lib/domain/room-picks";
 import {
-  defaultPeriodNo,
-  parsePeriodNo,
-  type PeriodNo,
-} from "@/lib/domain/periods";
+  sparseStatuses,
+  statusesOf,
+  type RoomWindows,
+} from "@/lib/domain/room-window";
+import { parseSlotNos, type PeriodNo } from "@/lib/domain/periods";
 import { checkApplicationDate } from "@/lib/domain/reservation-rules";
 import {
   ALL_FREE,
-  filterRooms,
+  initialSlots,
   type RoomKind,
   type RoomRow,
 } from "@/lib/domain/room-status";
@@ -65,8 +67,7 @@ import {
   fiscalYearOfDate,
   isSchoolDate,
   monthOf,
-  monthWeeks,
-  parseWeekStart,
+  monthDates,
   schoolMinutes,
   schoolToday,
   weekdayOf,
@@ -447,7 +448,31 @@ export function sampleFor(
                     ),
                   }
             }
-            closures={["防災訓練"]}
+            teachers={TEACHERS.map((item, index) => ({
+              id: item.id,
+              name: item.name,
+              location:
+                index % 3 === 0
+                  ? ({ kind: "room", room: "302" } as const)
+                  : index % 3 === 1
+                    ? ({ kind: "out-of-area" } as const)
+                    : ({ kind: "no-tag" } as const),
+            }))}
+            closure={
+              one(params.closure) === "none"
+                ? null
+                : one(params.closure) === "today"
+                  ? {
+                      startDate: today,
+                      endDate: addDays(today, 1),
+                      name: "防災訓練",
+                    }
+                  : {
+                      startDate: addDays(today, 3),
+                      endDate: addDays(today, 4),
+                      name: "防災訓練",
+                    }
+            }
             minutes={minutes}
             todayTimetable={
               one(params.undecided) === "1"
@@ -462,31 +487,22 @@ export function sampleFor(
       const requestedDate = one(params.date);
       const date = isSchoolDate(requestedDate) ? requestedDate : today;
       const mode: TimetableMode = one(params.view) === "day" ? "day" : "month";
-      const weekStart = parseWeekStart(one(params.start));
-      const dates =
-        mode === "day" ? [date] : monthWeeks(monthOf(date), weekStart).flat();
-      const teacher = TEACHERS.find((item) => item.id === one(params.teacher));
+      const dates = mode === "day" ? [date] : monthDates(monthOf(date));
       return {
         menuId: "s03",
         element: (
           <TimetableView
             mode={mode}
             date={date}
-            weekStart={weekStart}
-            display={one(params.show) === "calendar" ? "calendar" : "table"}
             today={today}
             minutes={minutes}
             days={dates.map((item) => dayOf(item, today))}
             classes={CLASSES}
             selectedClassId={
-              teacher
-                ? null
-                : (CLASSES.find((item) => item.id === one(params.class))?.id ??
-                  CLASSES[0].id)
+              CLASSES.find((item) => item.id === one(params.class))?.id ??
+              CLASSES[0].id
             }
             todayFiscalYear={year}
-            teachers={TEACHERS}
-            selectedTeacherId={teacher?.id ?? null}
             canChange={role !== "student"}
             basePath={base}
             changeBasePath="/_dev/s14"
@@ -498,21 +514,16 @@ export function sampleFor(
     case "s04": {
       const requestedDate = one(params.date);
       const date = isSchoolDate(requestedDate) ? requestedDate : today;
-      const periodNo =
-        parsePeriodNo(one(params.period)) ?? defaultPeriodNo(minutes);
-      const onlyFree = one(params.all) !== "1";
       return {
         menuId: "s04",
         element: (
           <RoomsView
             date={date}
             today={today}
-            periodNo={periodNo}
-            onlyFree={onlyFree}
-            layout={one(params.layout) === "table" ? "table" : "cards"}
-            rooms={filterRooms(ROOMS, { periodNo, onlyFree })}
+            rooms={ROOMS}
             undecidedClasses={["医療情報1年"]}
             canApply={checkApplicationDate(date, now, []).ok}
+            canProxy={role !== "student"}
             basePath={base}
           />
         ),
@@ -595,19 +606,58 @@ export function sampleFor(
       const date = isSchoolDate(requestedDate)
         ? requestedDate
         : addDays(today, 7);
+      const sampleRoom =
+        ROOMS.find((item) => item.id === one(params.room)) ??
+        ROOMS.find((item) => item.id === "201")!;
+      // 全部の教室の、今日から 30 日先まで、空きでない枠(見本は、どの日も同じ。1 日おきに 2限前半を仮予約あり)
+      const windows: RoomWindows = Object.fromEntries(
+        ROOMS.map((room) => [
+          room.id,
+          Object.fromEntries(
+            Array.from({ length: 31 }, (_, i) => addDays(today, i)).flatMap(
+              (day, i) => {
+                const full =
+                  i % 2 === 1
+                    ? { ...room.slots, 3: { kind: "pending" as const } }
+                    : room.slots;
+                const sparse = sparseStatuses(full);
+                return Object.keys(sparse).length > 0 ? [[day, sparse]] : [];
+              },
+            ),
+          ),
+        ]),
+      );
+      // S04 で複数選んだとき(?e=)の見本: 教室.日付.枠
+      const { queue, dropped } = resolveRuns(
+        parseEntriesParam(one(params.e)),
+        new Set(ROOMS.map((room) => room.id)),
+        (run) => {
+          const statuses = statusesOf(windows, run.roomId, run.date, today);
+          return statuses ? initialSlots(statuses, run.slots) : run.slots;
+        },
+      );
       return {
-        menuId: screen,
+        menuId: "s04", // 予約の申請と代理入力は、メニューの「教室を予約」の中
         element: (
           <ReservationFormView
             mode={screen === "s06" ? "apply" : "proxy"}
             rooms={ROOMS}
-            roomId={
-              ROOMS.find((item) => item.id === one(params.room))?.id ?? "201"
-            }
-            date={date}
+            roomId={queue[0]?.roomId ?? sampleRoom.id}
+            date={queue[0]?.date ?? date}
             today={today}
-            periodNo={parsePeriodNo(one(params.period)) ?? 2}
-            check={checkApplicationDate(date, now, [])}
+            nowIso={now.toISOString()}
+            closures={[]}
+            windows={windows}
+            slotNos={
+              queue[0]
+                ? queue[0].slots
+                : parseSlotNos(params.slot).length > 0
+                  ? parseSlotNos(params.slot)
+                  : [3]
+            }
+            queue={queue.slice(1)}
+            pickCount={queue.length}
+            droppedSlots={dropped}
             basePath={base}
             applicantName="山田 太郎"
           />
