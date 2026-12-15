@@ -15,6 +15,7 @@ import { IMPORT_ERROR_CASES } from "./import-errors.cases";
 import { MONITOR_CASES } from "./monitor.cases";
 import { PROXY_SUBJECT_CASES } from "./proxy-subject.cases";
 import { RESERVATION_APPLY_CASES } from "./reservation-apply.cases";
+import { RESERVATION_BATCH_CASES } from "./reservation-batch.cases";
 import { ROLE_CASES } from "./roles.cases";
 import { ROOM_STATUS_CASES } from "./room-status.cases";
 import { BLOCK_CASES } from "./room-block.cases";
@@ -40,6 +41,7 @@ export const ALL_CASES: readonly TestCase[] = [
   ...SCENARIO_CASES,
   ...ROOM_STATUS_CASES,
   ...RESERVATION_APPLY_CASES,
+  ...RESERVATION_BATCH_CASES,
   ...MONITOR_CASES,
   ...PROXY_SUBJECT_CASES,
   ...IMPORT_ERROR_CASES,
