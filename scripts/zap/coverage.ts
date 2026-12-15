@@ -66,3 +66,46 @@ export function monitorValidAttacks(
     ok: mine.filter((record) => record.status === 200).length,
   };
 }
+
+export type ScanRole = "anonymous" | "student" | "teacher" | "admin";
+export type AcceptRef = EntryRef & {
+  who: "public" | "gateway" | ScanRole;
+  noAccept?: string;
+  excludes?: readonly ScanRole[];
+};
+
+const ROLE_LEVEL = { anonymous: 0, student: 1, teacher: 2, admin: 3 };
+
+/**
+ * その立場で受け付けられるはずの入り口のうち、2xx が 1 回でも返ったのはどれか。
+ * 「届いた」だけでは、認証や入力の確認で断られて、保存などの処理が攻撃されていないことがある。
+ */
+export function entryAcceptance(
+  records: readonly RequestRecord[],
+  entries: readonly AcceptRef[],
+  role: ScanRole,
+): { total: number; accepted: string[]; refused: string[] } {
+  const level = ROLE_LEVEL[role];
+  const expected = entries.filter(
+    (entry) =>
+      entry.noAccept === undefined &&
+      !entry.excludes?.includes(role) &&
+      (entry.who === "public" ||
+        entry.who === "gateway" ||
+        level >= ROLE_LEVEL[entry.who]),
+  );
+  const accepted: string[] = [];
+  const refused: string[] = [];
+  for (const entry of expected) {
+    const pattern = patternOf(entry.url);
+    const ok = records.some(
+      (record) =>
+        record.status >= 200 &&
+        record.status < 300 &&
+        record.method.toLowerCase() === entry.method &&
+        pattern.test(record.url.split("?")[0]),
+    );
+    (ok ? accepted : refused).push(label(entry));
+  }
+  return { total: expected.length, accepted, refused };
+}
