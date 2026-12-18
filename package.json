@@ -54,7 +54,7 @@
     "@types/react-dom": "^19",
     "@vitest/coverage-v8": "5.0.5",
     "docx": "9.15.3",
-    "eslint": "^9",
+    "eslint": "^10",
     "eslint-config-next": "16.4.6",
     "eslint-config-prettier": "^10.1.8",
     "pg": "8.23.1",
