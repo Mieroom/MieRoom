@@ -168,6 +168,14 @@ const reservation = {
   note: "メモ",
 };
 
+/** まとめて送る形(entries。件ごとに教室)。異常値は、1 件目の項目を変える(2 件目は正しいまま)。 */
+const batch = {
+  entries: [
+    reservation,
+    { ...reservation, roomId: ID.roomHome, date: "2026-11-18" },
+  ],
+};
+
 /** クラスがあると、時間割が未定(ME201)で承認・代理入力ができないので、先に消す。 */
 const noClass = () => testDb().schoolClass.deleteMany();
 
@@ -206,6 +214,13 @@ const body = (value: Body) => async () => value;
 
 const ENTRIES: Entry[] = [
   entry("/reservations/apply", "student", apply, body(reservation)),
+  entry(
+    "/reservations/apply",
+    "student",
+    apply,
+    body(batch),
+    "/reservations/apply まとめて",
+  ),
   entry("/reservations/withdraw", "student", withdraw, async () => ({
     id: await pendingReservation(),
   })),
@@ -230,6 +245,16 @@ const ENTRIES: Entry[] = [
     await noClass();
     return { ...reservation, requesterName: "佐藤", confirmed: true };
   }),
+  entry(
+    "/teacher/reservations/proxy",
+    "teacher",
+    proxy,
+    async () => {
+      await noClass();
+      return { ...batch, requesterName: "佐藤", confirmed: true };
+    },
+    "/teacher/reservations/proxy まとめて",
+  ),
   entry(
     "/teacher/reservations/requesters",
     "teacher",

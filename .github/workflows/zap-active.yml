@@ -93,7 +93,8 @@ jobs:
         run: |
           docker pull -q "$ZAP_IMAGE"
           mkdir -p "$RUNNER_TEMP/zap"
-          cp .zap/active-plan.yaml "$RUNNER_TEMP/zap/plan.yaml"
+          # 機器向けの鍵と ID を書き込んだ設定を作る (ZAP の置き換えの規則は、環境変数を読まない)
+          npx tsx scripts/zap/plan.ts "$RUNNER_TEMP/zap/plan.yaml"
           # 書き込みの入り口の定義 (scripts/zap/openapi.ts)。ZAP に、画面から見えない入り口を教える
           npx tsx scripts/zap/openapi.ts "$RUNNER_TEMP/zap/openapi.json"
           # コンテナの中の利用者が、記録を書けるようにする (このフォルダだけを渡す)
@@ -111,7 +112,7 @@ jobs:
           code=0
           docker run --rm --network=host -v "$RUNNER_TEMP/zap:/zap/wrk:rw" \
             -e ZAP_AUTH_HEADER -e ZAP_AUTH_HEADER_VALUE -e ZAP_AUTH_HEADER_SITE \
-            -e ZAP_GATEWAY_KEY -e ZAP_GATEWAY_ID -e ZAP_MONITOR_PASSPHRASE "$ZAP_IMAGE" \
+            -e ZAP_MONITOR_PASSPHRASE "$ZAP_IMAGE" \
             zap.sh -cmd -silent -autorun /zap/wrk/plan.yaml || code=$?
           echo "ZAP の終了の値: $code"
           test "$code" = 0 || test "$code" = 2

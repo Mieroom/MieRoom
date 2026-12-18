@@ -7,7 +7,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { E2E_BASE_URL } from "../../e2e/support/env";
-import { entryCoverage, monitorValidAttacks } from "./coverage";
+import {
+  entryAcceptance,
+  entryCoverage,
+  monitorValidAttacks,
+} from "./coverage";
 import { ZAP_MONITOR_PASSPHRASE } from "./dummy";
 import { ENTRIES } from "./openapi";
 import {
@@ -64,6 +68,7 @@ const requests = requestStats(records);
 const scan = scanStats(report);
 const coverage = entryCoverage(records, ENTRIES);
 const monitor = monitorValidAttacks(records, ZAP_MONITOR_PASSPHRASE);
+const acceptance = entryAcceptance(records, ENTRIES, mode as ScanMode);
 const logErrors = log
   .split("\n")
   .filter((line) => /⨯|\berror\b/i.test(line)).length;
@@ -89,6 +94,7 @@ console.log(
     `ZAP の統計: 攻撃の要求 ${scan.sent} 件、飛ばした規則 ${scan.skipped.join(" ") || "なし"}`,
     `中継の記録: ${requests.total} 件 (うち攻撃の印つき ${requests.attacks} 件、規則 ${requests.rules} 種類、返答なし ${requests.failed} 件)`,
     `教えた入り口 ${coverage.total} 個のうち、攻撃が届いたもの ${coverage.reached.length} 個。届かなかったもの: ${coverage.missing.join("、") || "なし"}`,
+    `この立場で受け付けられるはずの入り口 ${acceptance.total} 個のうち、受け付けられたもの ${acceptance.accepted.length} 個。断られたままのもの: ${acceptance.refused.join("、") || "なし"}`,
     `モニターの合言葉が合ったときの入り口への攻撃: ${monitor.attacks} 件 (うち 200 の返答 ${monitor.ok} 件)`,
     `500 台の返答: ${requests.serverErrors} 件、アプリのログの error の行: ${logErrors} 行`,
     ...requests.errorPaths,
@@ -120,5 +126,13 @@ const problem = loginProblem(
 );
 if (problem) {
   console.log(`::error::${problem}`);
+}
+// 正しい要求が受け付けられない入り口があれば、検査が浅いので、失敗にする (記録は保存する)
+if (acceptance.refused.length > 0) {
+  console.log(
+    `::error::正しい要求が受け付けられない入り口が ${acceptance.refused.length} 個あります: ${acceptance.refused.join("、")}`,
+  );
+}
+if (problem || acceptance.refused.length > 0) {
   process.exit(1);
 }

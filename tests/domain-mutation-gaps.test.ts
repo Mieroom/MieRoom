@@ -21,6 +21,20 @@ import {
   wouldExceed,
   type Picks,
 } from "@/lib/domain/room-picks";
+import { isPassphraseShape } from "@/lib/domain/monitor";
+import { buildMasterData } from "@/lib/domain/master-csv";
+import { firstApplicableDate } from "@/lib/domain/reservation-rules";
+import {
+  applicantText,
+  applicationMessage,
+  warningMessage,
+} from "@/lib/domain/reservation-text";
+import { statusesOf } from "@/lib/domain/room-window";
+import { togglePin } from "@/lib/domain/teacher-pins";
+import {
+  findCurrentAndNext,
+  lessonSlotsByRoom,
+} from "@/lib/domain/timetable-read";
 
 // 変異テスト(2026-12-11)で、テストが壊れ方を見逃した所を、1 つずつ守る。
 // 対象: room-picks、reservation-batch、my-class、closures。アプリのコードは変えていない。
@@ -237,5 +251,119 @@ describe("my-class・closures", () => {
       { startDate: "2026-12-28", endDate: null, name: "行事2" },
     ];
     expect(nearestClosure("2026-12-20", closures)?.name).toBe("行事2");
+  });
+});
+
+// ここから下は、2026-12-15 に lib/domain 全体を回した変異テストで見逃した所。
+
+describe("予約の初めの日付・空き状況・固定表示・合言葉の境目", () => {
+  it("申請できる最初の日が、ちょうど 30 日後でも見つける", () => {
+    const now = new Date("2026-12-15T00:00:00+09:00");
+    const closures = [{ startDate: "2026-12-16", endDate: "2027-01-13" }];
+    expect(firstApplicableDate(now, closures)).toBe("2027-01-14");
+  });
+
+  it("今日の日付の枠の状態は、読める", () => {
+    expect(
+      statusesOf({ [R1]: {} }, R1, "2026-12-15", "2026-12-15"),
+    ).not.toBeNull();
+  });
+
+  it("固定した先生を 1 人外しても、ほかの人は残る", () => {
+    expect(togglePin(["a", "b"], "a")).toEqual(["b"]);
+  });
+
+  it("合言葉は、先頭に使えない文字があれば、形が違う", () => {
+    expect(isPassphraseShape("a".repeat(32))).toBe(true);
+    expect(isPassphraseShape("!" + "a".repeat(32))).toBe(false);
+  });
+});
+
+describe("時間割の読み取り: 並びと境目", () => {
+  const lesson = (date: string, startMinutes: number) => ({
+    date,
+    startMinutes,
+    endMinutes: startMinutes + 90,
+    cancelled: false,
+  });
+
+  it("授業が時刻の順に渡されなくても、次の授業は早いほう", () => {
+    const result = findCurrentAndNext({
+      today: "2026-12-15",
+      minutes: 8 * 60,
+      lessons: [
+        lesson("2026-12-15", 13 * 60),
+        lesson("2026-12-15", 11 * 60),
+        lesson("2026-12-15", 15 * 60),
+      ],
+      isEntered: () => true,
+    });
+    expect(result).toMatchObject({ next: { startMinutes: 11 * 60 } });
+  });
+
+  it("枠の終わりちょうどに始まる授業は、その枠を使わない", () => {
+    const slots = lessonSlotsByRoom([
+      {
+        roomId: R1,
+        className: "A1年",
+        startMinutes: 10 * 60, // 1限前半(9:15-10:00)の終わり
+        endMinutes: 10 * 60 + 45,
+        cancelled: false,
+      },
+    ]).get(R1)!;
+    expect(slots[1].kind).toBe("free");
+    expect(slots[2].kind).toBe("lesson");
+  });
+});
+
+describe("マスタの取り込みの結果に、余分な行が混ざらない", () => {
+  it("教科の講師と教室は、CSV の行だけ", () => {
+    const { data } = buildMasterData({
+      classes: "クラス名,ホームルーム教室\r\nA1年,A101\r\n",
+      teachers: "時間割での表記\r\n岸本\r\n",
+      subjects: "教科名\r\n英語\r\n",
+      rooms: "教室名,棟・階,分類,備考\r\nA101,A棟1階,ホームルーム,\r\n",
+      classSubjects: "クラス,教科\r\nA1年,英語\r\n",
+      subjectTeachers: "クラス,教科,講師\r\nA1年,英語,岸本\r\n",
+      subjectRooms: "クラス,教科,教室\r\nA1年,英語,A101\r\n",
+      closures: "開始日,終了日,名称,対象クラス\r\n",
+    });
+    expect(data!.subjectTeachers).toEqual([
+      { className: "A1年", subjectName: "英語", teacherName: "岸本" },
+    ]);
+    expect(data!.subjectRooms).toEqual([
+      { className: "A1年", subjectName: "英語", roomName: "A101" },
+    ]);
+  });
+});
+
+describe("画面の文言の割り当て", () => {
+  const context = { date: "2026-12-16", today: "2026-12-15" };
+
+  it("予約の断りの番号ごとに、その文言を出す", () => {
+    expect(applicationMessage({ code: "ME103" } as never, context)).toBe(
+      MESSAGES.ME103,
+    );
+    expect(applicationMessage({ code: "ME109" } as never, context)).toBe(
+      MESSAGES.ME109,
+    );
+  });
+
+  it("承認の注意の番号ごとに、その文言を出す", () => {
+    expect(warningMessage({ code: "MW202" })).toBe(MESSAGES.MW202);
+    expect(warningMessage({ code: "MW203", classes: ["A1年", "B1年"] })).toBe(
+      MESSAGES.MW203("A1年、B1年"),
+    );
+  });
+
+  it("代理入力の申請者の欄は、入れた人(対応した人)の名前を出す", () => {
+    expect(
+      applicantText({
+        proxy: true,
+        applicantName: "佐藤",
+        requesterName: "山田",
+        handledByName: "岸本",
+      }),
+    ).toBe("山田(代理入力: 岸本)");
   });
 });

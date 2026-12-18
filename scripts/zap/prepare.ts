@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { withDb } from "../../e2e/support/db";
 import globalSetup from "../../e2e/support/global-setup";
 import { ZAP_MONITOR_PASSPHRASE } from "./dummy";
+import { seedZapData } from "./fixtures";
 
 async function main() {
   const [output, role = "admin"] = process.argv.slice(2);
@@ -27,6 +28,8 @@ async function main() {
       [randomUUID(), "検査用", ZAP_MONITOR_PASSPHRASE],
     ),
   );
+  // 入り口の定義の例が、正しい要求になるためのデータ
+  await withDb((db) => seedZapData(db, role));
   const state = JSON.parse(readFileSync(`e2e/.auth/${role}.json`, "utf8")) as {
     cookies: { name: string; value: string }[];
   };

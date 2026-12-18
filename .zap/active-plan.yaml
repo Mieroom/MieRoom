@@ -31,8 +31,8 @@ jobs:
         matchString: "Origin"
         replacementString: "http://localhost:3200"
       # 機器向けの入り口 (/api/gateway/*) にだけ、検査用のダミーの鍵と ID を付ける。付けないと、鍵の確認
-      # (401) で止まって、中身の検証と書き込みまで攻撃が届かない。値はワークフローが環境変数で渡す
-      # (scripts/zap/gateway.ts)。ほかの入り口には送らない (url で絞る)。
+      # (401) で止まって、中身の検証と書き込みまで攻撃が届かない。値は、実行の前に scripts/zap/plan.ts が
+      # 書き込む (置き換えの規則は、環境変数を読まない)。ほかの入り口には送らない (url で絞る)。
       - description: "gateway key"
         url: "http://localhost:3200/api/gateway/.*"
         matchType: req_header
