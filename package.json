@@ -47,7 +47,7 @@
     "@playwright/test": "1.65.1",
     "@prisma/adapter-pg": "7.10.1",
     "@tailwindcss/turbopack": "^4",
-    "@types/node": "^24",
+    "@types/node": "^26",
     "@types/papaparse": "5.5.2",
     "@types/pg": "8.23.1",
     "@types/react": "^19",
